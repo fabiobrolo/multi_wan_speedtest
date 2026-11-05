@@ -1,0 +1,12 @@
+run_speedtest:
+  fields:
+    entry_id:
+      required: false
+      example: "01JABCDEF1234567890"
+      selector:
+        text:
+    wan_id:
+      required: false
+      example: "wan1"
+      selector:
+        text:

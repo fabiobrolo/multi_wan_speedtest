@@ -1,0 +1,261 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Global Settings",
+        "description": "Define the number of WAN interfaces and the interval between automatic speedtests.",
+        "data": {
+          "wan_count": "Number of WAN interfaces (1-5)",
+          "test_interval_minutes": "Test Interval (minutes)"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Global Settings",
+        "description": "Update the number of WAN interfaces and the automatic speedtest interval.",
+        "data": {
+          "wan_count": "Number of WAN interfaces (1-5)",
+          "test_interval_minutes": "Test Interval (minutes)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate DDNS ({wan_name})",
+        "description": "Update the DDNS credentials for {wan_name} ({provider}).",
+        "data": {
+          "ddns_hostname": "DDNS Hostname / Domain",
+          "ddns_username": "Username / Zone ID",
+          "ddns_token": "Token / Password / API Key"
+        }
+      },
+      "wan_config": {
+        "title": "Configure WAN {wan_number}",
+        "description": "Define network settings for WAN {wan_number} and choose whether to enable DDNS.",
+        "data": {
+          "id": "Internal Identifier (e.g. wan1, fiber)",
+          "friendly_name": "Friendly Display Name",
+          "port_start": "Source Port (Start of range)",
+          "port_end": "Source Port (End of range)",
+          "contracted_download_mbps": "Contracted Download (Mbps)",
+          "contracted_upload_mbps": "Contracted Upload (Mbps)",
+          "ddns_provider": "DDNS Provider",
+          "ddns_hostname": "DDNS Hostname / Domain",
+          "ddns_username": "Username / Zone ID",
+          "ddns_token": "Token / Password / API Key",
+          "ddns_custom_url": "Custom URL (with {ip} placeholder)"
+        }
+      },
+      "wan_ddns_duckdns": {
+        "title": "Configure DuckDNS for WAN {wan_number}",
+        "description": "Enter your DuckDNS subdomain and access token.",
+        "data": {
+          "ddns_hostname": "DuckDNS Subdomain (e.g. mydomain)",
+          "ddns_token": "DuckDNS Token"
+        }
+      },
+      "wan_ddns_cloudflare": {
+        "title": "Configure Cloudflare for WAN {wan_number}",
+        "description": "Enter your A record name, Zone ID, and Cloudflare API Token.",
+        "data": {
+          "ddns_hostname": "A Record Name (e.g. wan1.mydomain.com)",
+          "ddns_username": "Cloudflare Zone ID",
+          "ddns_token": "API Token (Zone.DNS:Edit permission)"
+        }
+      },
+      "wan_ddns_noip": {
+        "title": "Configure No-IP for WAN {wan_number}",
+        "description": "Enter your No-IP hostname and account credentials.",
+        "data": {
+          "ddns_hostname": "No-IP Hostname (e.g. myhost.ddns.net)",
+          "ddns_username": "No-IP Username / Email",
+          "ddns_token": "No-IP Password"
+        }
+      },
+      "wan_ddns_dynu": {
+        "title": "Configure Dynu for WAN {wan_number}",
+        "description": "Enter your Dynu hostname and account credentials.",
+        "data": {
+          "ddns_hostname": "Dynu Hostname (e.g. myhost.dynu.net)",
+          "ddns_username": "Dynu Username",
+          "ddns_token": "Dynu Password or API Key"
+        }
+      },
+      "wan_ddns_custom": {
+        "title": "Configure Custom URL for WAN {wan_number}",
+        "description": "Enter your custom HTTP endpoint webhook / DDNS service.",
+        "data": {
+          "ddns_custom_url": "Update URL (with {ip} placeholder)",
+          "ddns_hostname": "Hostname (Optional)",
+          "ddns_token": "Token / Authorization Header (Optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_interval": "Test interval must be between 5 and 1440 minutes.",
+      "invalid_wan_id": "Internal identifier cannot be empty.",
+      "duplicate_wan_id": "Each WAN interface must have a unique internal identifier.",
+      "invalid_port_range": "Port range must be between 1024 and 65535, with start port less than or equal to end port.",
+      "port_range_overlap": "Source port range overlaps with another configured WAN interface.",
+      "invalid_contracted_speed": "Contracted download and upload speeds must be greater than zero.",
+      "invalid_custom_url": "Custom URL must start with http:// or https:// and contain the {ip} placeholder.",
+      "invalid_auth": "Invalid credentials or token provided.",
+      "cannot_connect": "Unable to initialize Multi WAN Speedtest configuration.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "Integration is already configured.",
+      "reconfigure_successful": "Configuration updated successfully.",
+      "reauth_successful": "DDNS credentials updated successfully.",
+      "unknown": "Unexpected error."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Global Settings",
+        "description": "Adjust the number of WAN interfaces and the interval between automatic speedtests.",
+        "data": {
+          "wan_count": "Number of WAN interfaces (1-5)",
+          "test_interval_minutes": "Test Interval (minutes)"
+        }
+      },
+      "wan_options": {
+        "title": "Edit WAN {wan_number}",
+        "description": "Update network settings and select the DDNS provider for WAN {wan_number}.",
+        "data": {
+          "id": "Internal Identifier",
+          "friendly_name": "Friendly Display Name",
+          "port_start": "Source Port (Start of range)",
+          "port_end": "Source Port (End of range)",
+          "contracted_download_mbps": "Contracted Download (Mbps)",
+          "contracted_upload_mbps": "Contracted Upload (Mbps)",
+          "ddns_provider": "DDNS Provider",
+          "ddns_hostname": "DDNS Hostname / Domain",
+          "ddns_username": "Username / Zone ID",
+          "ddns_token": "Token / Password / API Key",
+          "ddns_custom_url": "Custom URL (with {ip} placeholder)"
+        }
+      },
+      "wan_ddns_duckdns": {
+        "title": "Edit DuckDNS (WAN {wan_number})",
+        "description": "Enter your DuckDNS subdomain and access token.",
+        "data": {
+          "ddns_hostname": "DuckDNS Subdomain (e.g. mydomain)",
+          "ddns_token": "DuckDNS Token"
+        }
+      },
+      "wan_ddns_cloudflare": {
+        "title": "Edit Cloudflare (WAN {wan_number})",
+        "description": "Enter your A record name, Zone ID, and Cloudflare API Token.",
+        "data": {
+          "ddns_hostname": "A Record Name (e.g. wan1.mydomain.com)",
+          "ddns_username": "Cloudflare Zone ID",
+          "ddns_token": "API Token (Zone.DNS:Edit permission)"
+        }
+      },
+      "wan_ddns_noip": {
+        "title": "Edit No-IP (WAN {wan_number})",
+        "description": "Enter your No-IP hostname and account credentials.",
+        "data": {
+          "ddns_hostname": "No-IP Hostname (e.g. myhost.ddns.net)",
+          "ddns_username": "No-IP Username / Email",
+          "ddns_token": "No-IP Password"
+        }
+      },
+      "wan_ddns_dynu": {
+        "title": "Edit Dynu (WAN {wan_number})",
+        "description": "Enter your Dynu hostname and account credentials.",
+        "data": {
+          "ddns_hostname": "Dynu Hostname (e.g. myhost.dynu.net)",
+          "ddns_username": "Dynu Username",
+          "ddns_token": "Dynu Password or API Key"
+        }
+      },
+      "wan_ddns_custom": {
+        "title": "Edit Custom URL (WAN {wan_number})",
+        "description": "Enter your custom HTTP endpoint webhook / DDNS service.",
+        "data": {
+          "ddns_custom_url": "Update URL (with {ip} placeholder)",
+          "ddns_hostname": "Hostname (Optional)",
+          "ddns_token": "Token / Authorization Header (Optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_interval": "Test interval must be between 5 and 1440 minutes.",
+      "invalid_wan_id": "Internal identifier cannot be empty.",
+      "duplicate_wan_id": "Each WAN interface must have a unique internal identifier.",
+      "invalid_port_range": "Port range must be between 1024 and 65535, with start port less than or equal to end port.",
+      "port_range_overlap": "Source port range overlaps with another configured WAN interface.",
+      "invalid_contracted_speed": "Contracted download and upload speeds must be greater than zero.",
+      "invalid_custom_url": "Custom URL must start with http:// or https:// and contain the {ip} placeholder.",
+      "invalid_auth": "Invalid credentials or token provided.",
+      "cannot_connect": "Unable to update Multi WAN Speedtest configuration.",
+      "unknown": "Unexpected error."
+    }
+  },
+  "selector": {
+    "ddns_provider": {
+      "options": {
+        "none": "Disabled (None)",
+        "duckdns": "DuckDNS",
+        "cloudflare": "Cloudflare",
+        "noip": "No-IP",
+        "dynu": "Dynu",
+        "custom": "Custom URL (Webhook)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "down_mbps": { "name": "{wan} Download" },
+      "up_mbps": { "name": "{wan} Upload" },
+      "ping": { "name": "{wan} Ping" },
+      "perf_down": { "name": "{wan} Download Efficiency" },
+      "perf_up": { "name": "{wan} Upload Efficiency" },
+      "external_ip": { "name": "{wan} External IP" },
+      "isp": { "name": "{wan} Provider (ISP)" },
+      "server": { "name": "{wan} Server" },
+      "ddns_provider": { "name": "{wan} DDNS Provider" },
+      "ddns_last_update": { "name": "{wan} DDNS Last Update" },
+      "last_updated": { "name": "{wan} Last Updated" }
+    },
+    "binary_sensor": {
+      "connectivity": { "name": "{wan} Connectivity" }
+    },
+    "button": {
+      "run_speedtest": { "name": "{wan} Run Speedtest" }
+    }
+  },
+  "services": {
+    "run_speedtest": {
+      "name": "Run Speedtest",
+      "description": "Triggers speedtest for a specific WAN or all WANs.",
+      "fields": {
+        "entry_id": {
+          "name": "Config Entry ID",
+          "description": "Optional config entry ID when multiple instances are configured."
+        },
+        "wan_id": {
+          "name": "WAN ID",
+          "description": "Identifier of the WAN interface to test (optional)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "Multi WAN Speedtest config entry '{entry_id}' was not found or is not loaded."
+    },
+    "no_entries_configured": {
+      "message": "No active Multi WAN Speedtest instances are currently loaded."
+    },
+    "wan_not_found": {
+      "message": "WAN interface '{wan_id}' was not found in any active Multi WAN Speedtest configuration."
+    },
+    "cannot_connect": {
+      "message": "Could not initialize Multi WAN Speedtest configuration."
+    },
+    "update_failed": {
+      "message": "Failed to update Multi WAN Speedtest metrics: {error}"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "entity": {
+    "sensor": {
+      "down_mbps": { "default": "mdi:download-network" },
+      "up_mbps": { "default": "mdi:upload-network" },
+      "ping": { "default": "mdi:timer-outline" },
+      "perf_down": { "default": "mdi:gauge" },
+      "perf_up": { "default": "mdi:gauge" },
+      "external_ip": { "default": "mdi:ip" },
+      "isp": { "default": "mdi:domain" },
+      "server": { "default": "mdi:server-network" },
+      "ddns_provider": { "default": "mdi:dns" },
+      "ddns_last_update": { "default": "mdi:cloud-sync-outline" },
+      "last_updated": { "default": "mdi:clock-outline" }
+    },
+    "binary_sensor": {
+      "connectivity": { "default": "mdi:wan" }
+    },
+    "button": {
+      "run_speedtest": { "default": "mdi:play-speed" }
+    }
+  },
+  "services": {
+    "run_speedtest": "mdi:play-speed"
+  }
+}
