@@ -172,3 +172,4 @@ class WanMetricSensor(MultiWanBaseEntity, SensorEntity):
                 return dt_util.as_utc(parsed) if parsed else None
 
         return val
+

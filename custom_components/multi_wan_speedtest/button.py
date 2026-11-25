@@ -63,3 +63,4 @@ class WanSpeedtestButton(MultiWanBaseEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Schedule a shielded, debounced speedtest in background."""
         await self.coordinator.async_trigger_wan_speedtest(self.link_id)
+

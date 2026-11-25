@@ -5,7 +5,7 @@
 </p>
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/default)
-[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/fabiobrolo/multi_wan_speedtest/releases)
+[![Version](https://img.shields.io/badge/version-1.3.1-blue.svg)](https://github.com/fabiobrolo/multi_wan_speedtest/releases)
 [![Home Assistant](https://img.shields.io/badge/home--assistant-2024.4%2B-brightgreen.svg)](https://www.home-assistant.io)
 
 [🇺🇸 English](README.md) | [🇧🇷 Português](README.pt-BR.md)
@@ -378,3 +378,4 @@ cards:
       - entity: button.wan_wan2_run_speedtest
         name: Test WAN 2
 ```
+

@@ -6,7 +6,7 @@ from typing import Final
 from homeassistant.const import Platform
 
 DOMAIN: Final = "multi_wan_speedtest"
-INTEGRATION_VERSION: Final = "1.3.0"
+INTEGRATION_VERSION: Final = "1.3.1"
 
 PLATFORMS: Final[list[Platform]] = [
     Platform.SENSOR,
@@ -80,3 +80,4 @@ ATTR_ENTRY_ID: Final = "entry_id"
 # Storage
 STORAGE_VERSION: Final = 1
 STORAGE_KEY_PREFIX: Final = "multi_wan_speedtest"
+

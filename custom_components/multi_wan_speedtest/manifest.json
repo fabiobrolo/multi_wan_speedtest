@@ -13,5 +13,6 @@
   "requirements": [
     "speedtest-cli==2.1.3"
   ],
-  "version": "1.3.0"
+  "version": "1.3.1"
 }
+

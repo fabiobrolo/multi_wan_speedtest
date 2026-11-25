@@ -930,3 +930,4 @@ class MultiWanOptionsFlowHandler(OptionsFlow):
         if self.current_wan > self.wan_count:
             return self.async_create_entry(title="", data=self.options_data)
         return await self.async_step_wan_options()
+

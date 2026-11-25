@@ -392,7 +392,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MultiWanConfigEntry) -> 
             entity_reg.async_update_entity(ent.entity_id, device_id=speedtest_dev.id)
 
     # Remove legacy per-link child devices if present
-    for dev in list(device_reg.devices.values()):
+    for dev in list(dr.async_entries_for_config_entry(device_reg, entry.entry_id)):
         if dev.id != speedtest_dev.id and any(
             i[0] == DOMAIN and str(i[1]).startswith(f"{entry.entry_id}_")
             for i in dev.identifiers

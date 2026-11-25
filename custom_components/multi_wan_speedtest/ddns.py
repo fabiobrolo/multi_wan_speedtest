@@ -313,3 +313,4 @@ class DDNSManager:
             if resp.status in (401, 403):
                 raise DDNSAuthError(DDNS_PROVIDER_CUSTOM, wan_name)
             return resp.status in (200, 201, 204)
+

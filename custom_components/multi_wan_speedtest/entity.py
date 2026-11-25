@@ -60,15 +60,16 @@ def get_gateway_device(
         # 3. Dynamic discovery via Entity Registry: find a hardware device that exposes WAN entities
         ent_reg = er.async_get(hass)
         candidate_device_ids: dict[str, int] = {}
-        for ent in ent_reg.entities.values():
-            if (
-                ent.platform != DOMAIN
-                and ent.device_id
-                and ("_wan_" in ent.entity_id or ent.entity_id.endswith("_wan"))
-            ):
-                candidate_device_ids[ent.device_id] = (
-                    candidate_device_ids.get(ent.device_id, 0) + 1
-                )
+        for ce in hass.config_entries.async_entries():
+            if ce.domain == DOMAIN:
+                continue
+            for ent in er.async_entries_for_config_entry(ent_reg, ce.entry_id):
+                if ent.device_id and (
+                    "_wan_" in ent.entity_id or ent.entity_id.endswith("_wan")
+                ):
+                    candidate_device_ids[ent.device_id] = (
+                        candidate_device_ids.get(ent.device_id, 0) + 1
+                    )
 
         if candidate_device_ids:
             best_dev_id = max(candidate_device_ids, key=candidate_device_ids.get)  # type: ignore[arg-type]
@@ -77,15 +78,20 @@ def get_gateway_device(
                 return best_dev
 
         # 4. Fallback dynamic scan by generic router/gateway role keywords on root MAC devices
-        for dev in dev_reg.devices.values():
-            if any(i[0] == DOMAIN for i in dev.identifiers):
+        for ce in hass.config_entries.async_entries():
+            if ce.domain == DOMAIN:
                 continue
-            if dev.entry_type is not None:
-                continue
-            has_mac = any(conn[0] == dr.CONNECTION_NETWORK_MAC for conn in dev.connections)
-            labels = f"{dev.name or ''} {dev.name_by_user or ''}".lower()
-            if has_mac and any(kw in labels for kw in _ROUTER_ROLE_KEYWORDS):
-                return dev
+            for dev in dr.async_entries_for_config_entry(dev_reg, ce.entry_id):
+                if any(i[0] == DOMAIN for i in dev.identifiers):
+                    continue
+                if dev.entry_type is not None:
+                    continue
+                has_mac = any(
+                    conn[0] == dr.CONNECTION_NETWORK_MAC for conn in dev.connections
+                )
+                labels = f"{dev.name or ''} {dev.name_by_user or ''}".lower()
+                if has_mac and any(kw in labels for kw in _ROUTER_ROLE_KEYWORDS):
+                    return dev
 
     except Exception as err:  # noqa: BLE001
         _LOGGER.debug("Dynamic gateway device discovery skipped: %s", err)
@@ -193,3 +199,4 @@ class MultiWanBaseEntity(CoordinatorEntity[MultiWanCoordinator]):
         if p_start is not None and p_end is not None:
             attrs["port_range"] = f"{p_start}-{p_end}"
         return attrs
+

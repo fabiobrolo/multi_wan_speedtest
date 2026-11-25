@@ -94,3 +94,4 @@ class WanConnectivitySensor(MultiWanBaseEntity, BinarySensorEntity):
             attrs["external_ip"] = ip
 
         return attrs
+
