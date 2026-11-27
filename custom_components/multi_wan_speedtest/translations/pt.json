@@ -365,13 +365,13 @@
   },
   "exceptions": {
     "entry_not_found": {
-      "message": "A entrada de configuração '{entry_id}' do Multi WAN Speedtest não foi encontrada ou não está carregada."
+      "message": "A entrada de configuração {entry_id} do Multi WAN Speedtest não foi encontrada ou não está carregada."
     },
     "no_entries_configured": {
       "message": "Nenhuma instância ativa do Multi WAN Speedtest está carregada no momento."
     },
     "wan_not_found": {
-      "message": "A interface WAN '{wan_id}' não foi encontrada em nenhuma configuração ativa do Multi WAN Speedtest."
+      "message": "A interface WAN {wan_id} não foi encontrada em nenhuma configuração ativa do Multi WAN Speedtest."
     },
     "cannot_connect": {
       "message": "Não foi possível inicializar a configuração do Multi WAN Speedtest."
