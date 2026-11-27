@@ -93,5 +93,12 @@ class WanConnectivitySensor(MultiWanBaseEntity, BinarySensorEntity):
         if ip:
             attrs["external_ip"] = ip
 
+        attrs["consecutive_failures"] = link_data.get("consecutive_failures", 0)
+
+        for ts_key in ("last_online", "offline_since"):
+            val = link_data.get(ts_key)
+            if val is not None:
+                attrs[ts_key] = val.isoformat() if hasattr(val, "isoformat") else val
+
         return attrs
 

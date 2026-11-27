@@ -52,6 +52,8 @@ from .entity import get_gateway_device
 
 _LOGGER = logging.getLogger(__name__)
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 
 @dataclass
 class MultiWanData:

@@ -4,24 +4,20 @@
   <img src="https://raw.githubusercontent.com/fabiobrolo/multi_wan_speedtest/main/custom_components/multi_wan_speedtest/brand/logo.png" alt="Multi WAN Speedtest & DDNS" width="320"/>
 </p>
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/default)
-[![Version](https://img.shields.io/badge/version-1.3.1-blue.svg)](https://github.com/fabiobrolo/multi_wan_speedtest/releases)
-[![Home Assistant](https://img.shields.io/badge/home--assistant-2024.4%2B-brightgreen.svg)](https://www.home-assistant.io)
+[![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
+[![GitHub Release](https://img.shields.io/github/v/release/fabiobrolo/multi_wan_speedtest?color=blue)](https://github.com/fabiobrolo/multi_wan_speedtest/releases)
+[![Validate](https://github.com/fabiobrolo/multi_wan_speedtest/actions/workflows/validate.yml/badge.svg)](https://github.com/fabiobrolo/multi_wan_speedtest/actions/workflows/validate.yml)
 
 [🇺🇸 English](README.md) | [🇧🇷 Português](README.pt-BR.md)
 
 ---
 
-A high-reliability custom **Home Assistant** integration designed to perform individual, accurate speed tests across multiple WAN connections (dual-WAN, multi-WAN) using **Source-Port Policy-Based Routing (PBR)** and manage per-WAN Dynamic DNS (DDNS) from a single Home Assistant host.
-
-Built following **Home Assistant Platinum-tier architectural standards (HA 2024.4+ / 2026.x / Python 3.14)**, featuring strict PEP 695 typing (`type MultiWanConfigEntry = ConfigEntry[MultiWanData]` via `entry.runtime_data`), typed `DataUpdateCoordinator[MultiWanRuntimeState]`, `EntityDescription` dataclasses across all platforms, 100% dynamic gateway discovery (`via_device_id`), native `reconfigure` and `reauth` flows, transient failure tolerance (`_consecutive_failures < 3`), and non-blocking shielded action execution fully compatible with `mode: restart` scripts.
+A custom **Home Assistant** integration designed to perform individual, accurate speed tests across multiple WAN connections (dual-WAN, multi-WAN) using **Source-Port Policy-Based Routing (PBR)** and optionally manage per-WAN Dynamic DNS (DDNS) from a single Home Assistant host.
 
 ---
 
 ## Table of Contents
-- [Recent Architectural Upgrades (v1.3.0)](#-recent-architectural-upgrades-v130)
 - [Tested Hardware Compatibility Matrix](#-tested-hardware-compatibility-matrix)
-- [Prerequisites: Dedicated User / API Token & Permissions](#-prerequisites-dedicated-user--api-token--permissions-recommended)
 - [How It Works](#how-it-works)
 - [Key Features](#key-features)
 - [Optional Multi-Provider Dynamic DNS (DDNS)](#optional-multi-provider-dynamic-dns-ddns)
@@ -37,60 +33,19 @@ Built following **Home Assistant Platinum-tier architectural standards (HA 2024.
 - [Configuration](#configuration)
 - [Entities & Attributes](#entities--attributes)
 - [Actions / Services](#actions--services)
+- [Diagnostics & Reporting Issues](#-diagnostics--reporting-issues)
 - [Example Automations](#example-automations)
 - [Lovelace Dashboard Card Examples](#lovelace-dashboard-card-examples)
 
 ---
 
-## 🚀 Recent Architectural Upgrades (v1.3.0)
-
-1. **Platinum-Tier Home Assistant Architecture:**
-   * Strict PEP 695 typing (`type MultiWanConfigEntry = ConfigEntry[MultiWanData]`) stored in `entry.runtime_data` and structured `WanLinkState(TypedDict)` in `DataUpdateCoordinator`.
-   * Standardized `EntityDescription` dataclasses (`SensorEntityDescription`, `BinarySensorEntityDescription`, `ButtonEntityDescription`) across all platforms.
-   * Native `reconfigure` and `reauth` flows in `config_flow.py`, allowing seamless updates to the number of WAN interfaces, port ranges, test intervals, or DDNS credentials directly from the Home Assistant UI.
-   * Proper exception routing (`ConfigEntryAuthFailed`, `ConfigEntryNotReady`, `ServiceValidationError`, and `UpdateFailed`) with full `translation_domain` and `translation_key` localization.
-
-2. **Reliability Hardening & Race-Condition Protection:**
-   * **Transient Failure Tolerance:** `_async_update_data` tracks consecutive failures (`_consecutive_failures < 3`) and preserves the last valid state before raising `UpdateFailed`, keeping entities available during brief network blips.
-   * **Non-Blocking Action Execution (`mode: restart` Safe):** Manual button presses (`button.wan_<id>_run_speedtest`) and service calls (`multi_wan_speedtest.run_speedtest`) schedule speed tests in a debounced background task protected by `asyncio.shield(...)` and per-WAN `asyncio.Lock()`, preventing `asyncio.CancelledError` from ever setting `last_update_success = False` or dropping entities to `unavailable`.
-   * **Automatic Retry:** Each WAN speedtest automatically retries transient server failures before marking the link offline.
-
-3. **100% Dynamic Gateway Discovery (Zero Hardcode):**
-   * Dynamically discovers your network gateway device in the Home Assistant Device Registry and links the unified `Multi WAN Speedtest` device via `via_device_id`, inheriting real manufacturer, model, and firmware version metadata without any hardcoded MAC addresses, device names, or models.
-
-4. **Complete Localization (i18n) & Brand Assets:**
-   * 100% key parity across `strings.json`, `translations/en.json`, `translations/pt-BR.json`, and `translations/pt.json`.
-   * Full Light & Dark mode brand assets (`icon.png`, `icon@2x.png`, `logo.png`, `logo@2x.png`, `dark_icon.png`, `dark_icon@2x.png`, `dark_logo.png`, `dark_logo@2x.png`) for Home Assistant 2026.3+ and HACS.
-
----
-
 ## 📊 Tested Hardware Compatibility Matrix
 
-The table below lists verified multi-WAN gateway hardware, firmware version, and operational feature status:
+The table below lists verified multi-WAN gateway hardware and operational feature status:
 
 | Gateway Model / Firmware | Source-Port PBR Routing | Per-WAN Speedtest (1–5 Links) | Contracted Speed Efficiency | Per-WAN Public IP Detection | Multi-Provider DDNS Sync | Connectivity Binary Sensor | Automatic Gateway Linking (`via_device_id`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **TP-Link ER605 v1.0**<br>`1.3.2 Build 20251030 Rel.16640` | ✅ Supported | ✅ Supported | ✅ Supported | ✅ Supported | ✅ Supported | ✅ Supported | ✅ Supported |
-
----
-
-## 🔐 Prerequisites: Dedicated User / API Token & Permissions (Recommended)
-
-Before configuring the integration in Home Assistant (and any companion gateway integration or DDNS provider), it is **strongly recommended** to create dedicated credentials/tokens specifically for Home Assistant:
-
-1. **Why use dedicated credentials / API tokens?**
-   * Prevents session conflicts, rate-limiting, and temporary IP or account lockouts (`HTTP 401` / security lockouts) when personal administrator accounts are accessed simultaneously via web consoles or mobile apps.
-   * Isolates audit logs on your router/controller and DNS providers so automated Home Assistant updates are clearly distinguishable from manual administrative changes.
-   * Allows revoking or rotating tokens via the native **Reauthenticate (`reauth`)** flow without impacting other services.
-
-2. **Required Permissions:**
-   * **Multi-WAN Gateway / Controller (e.g., TP-Link Omada Controller / Gateway):**
-     * Configure **Policy-Based Routing (PBR)** rules on the gateway mapping each WAN's source port range (e.g., `51000–51099` for WAN 1, `51100–51199` for WAN 2) from the Home Assistant static IP to the corresponding physical WAN interface.
-     * If using a companion router integration in Home Assistant (such as Omada Open API), use a dedicated API client/user with **Site / Device Read** permissions so the gateway device is registered in Home Assistant and automatically linked via `via_device_id`.
-   * **DDNS Providers (When DDNS is Enabled):**
-     * **Cloudflare**: Create a scoped **API Token** (instead of using the Global API Key) restricted strictly to your target zone with **`Zone -> DNS -> Edit`** permission.
-     * **No-IP / Dynu**: Generate a dedicated **DDNS Key / Update Password** (or sub-account credential) scoped only to dynamic DNS hostname updates (`nic/update`), avoiding exposure of your master account password.
-     * **DuckDNS / Custom Webhook**: Use the dedicated domain token or bearer token with update privileges for the target hostname.
 
 ---
 
@@ -125,14 +80,16 @@ Standard network speed tests originate from the host operating system's default 
 ## Key Features
 
 - **Multi-WAN Support**: Monitor and test between 1 and 5 individual WAN links simultaneously.
-- **Fast Startup (Zero Boot Delay)**: Restores prior test metrics instantly from persistent storage (`Store`) upon Home Assistant restart. Speed tests execute asynchronously in the background only after Home Assistant finishes booting.
-- **Single Consolidated Device**: All entities are grouped under a single `Multi WAN Speedtest` device, automatically linked to your main gateway router via Home Assistant's `via_device_id` hierarchy.
+- **Fast Startup (Zero Boot Delay)**: Restores prior test metrics instantly from persistent storage upon Home Assistant restart. Speed tests execute asynchronously in the background after startup.
+- **Resilient & Non-Blocking Execution**: Tolerates transient network failures without immediately dropping entities to `unavailable`, and executes button/service triggers asynchronously with debouncing, per-WAN locking, and `mode: restart` script compatibility.
+- **Single Consolidated Device**: All entities are grouped under a single `Multi WAN Speedtest` device, automatically linked to your gateway router via Home Assistant's `via_device_id` hierarchy.
 - **Contracted Bandwidth Efficiency**: Automatically calculates and tracks percentage efficiency against contracted download and upload speeds.
 - **Connectivity Binary Sensors**: Native `connectivity` binary sensors report `on`/`off` status for each link, making link outage detection simple and instant.
-- **Dedicated Service Action**: Service `multi_wan_speedtest.run_speedtest` enables on-demand testing of specific WANs or all WANs via scripts, buttons, or automations.
+- **Dedicated Service Action**: Action `multi_wan_speedtest.run_speedtest` enables on-demand testing of specific WANs or all WANs via scripts, buttons, or automations.
+- **Built-in PBR Diagnostics**: Native Home Assistant Diagnostics automatically probes each WAN's source port range and verifies whether router Policy-Based Routing is actively directing links through distinct public IP addresses.
 - **Optional Multi-Provider DDNS**: Detects the distinct public IP address on each WAN interface and can independently update DDNS records across multiple major providers. Completely optional and disabled by default.
-- **Dynamic Configuration, Options, Reconfigure & Reauth Flows**: When configuring DDNS, the setup wizard dynamically adapts to show only the relevant credential fields for the selected provider with friendly, translated labels and validation against port range overlaps.
-- **Clean Dashboard with Hidden Diagnostic Sensors**: Internal telemetry (such as the selected DDNS provider and the last DDNS update timestamp) is exposed via standard diagnostic sensors that are **hidden/disabled by default**, preventing dashboard clutter while remaining accessible for auditing.
+- **Full UI Configuration**: Supports initial setup, options editing, reconfiguration, and DDNS reauthentication directly from the Home Assistant UI with port-range overlap validation.
+- **Clean Dashboard with Hidden Diagnostic Sensors**: Technical sensors (external IP, ISP, test server, DDNS provider, and last DDNS update timestamp) are provided as diagnostic entities disabled by default to avoid dashboard clutter.
 
 ---
 
@@ -159,7 +116,7 @@ Because each WAN interface routes through its own distinct ISP, each link has a 
 
 ### Smart IP Change Detection
 - **Rate-Limit Safe**: The integration tracks the last known public IP for each link in memory and persistent storage. DDNS update requests are **only transmitted when the public IP actually changes**, preventing IP blocking or account suspension by DDNS providers.
-- **Non-Blocking Asynchronous Tasks**: DDNS updates are scheduled in background `asyncio` tasks using Home Assistant's shared `aiohttp` client session (`async_get_clientsession`), ensuring speed tests and UI interactions never freeze or block.
+- **Non-Blocking Asynchronous Tasks**: DDNS updates are scheduled in background `asyncio` tasks using Home Assistant's shared `aiohttp` client session, ensuring speed tests and UI interactions never block.
 
 ---
 
@@ -211,6 +168,8 @@ Create routing policies on your router to direct outbound packets based on the s
 ## 📦 Installation
 
 ### Via HACS (Recommended)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fabiobrolo&repository=multi_wan_speedtest&category=integration)
+
 1. Ensure [HACS](https://hacs.xyz/) is installed in your Home Assistant instance.
 2. Open **HACS** -> click the three dots in the top right corner -> select **Custom repositories**.
 3. Enter repository URL: `https://github.com/fabiobrolo/multi_wan_speedtest`
@@ -252,17 +211,18 @@ Click **Configure** (or **Reconfigure** in the three-dots menu) on the integrati
 | :--- | :--- | :--- | :--- |
 | `down_mbps` | `sensor.multi_wan_speedtest_<id>_download` | Mbit/s (`data_rate`) | Measured download speed |
 | `up_mbps` | `sensor.multi_wan_speedtest_<id>_upload` | Mbit/s (`data_rate`) | Measured upload speed |
-| `ping` | `sensor.multi_wan_speedtest_<id>_ping` | ms (`duration`) | Latency to the selected test server |
+| `ping` | `sensor.multi_wan_speedtest_<id>_ping` | ms (`duration`) | Mean latency across keep-alive probes to the selected server (attributes: `ping_min_ms`, `ping_max_ms`, `jitter_ms`, `packet_loss_pct`) |
+| `jitter` | `sensor.multi_wan_speedtest_<id>_jitter` | ms (`duration`) | Mean latency variation measured across consecutive probes to the selected server (attributes: `ping_min_ms`, `ping_max_ms`, `packet_loss_pct`) |
 | `perf_down` | `sensor.multi_wan_speedtest_<id>_download_efficiency` | % | `(measured_download / contracted_download) * 100` |
 | `perf_up` | `sensor.multi_wan_speedtest_<id>_upload_efficiency` | % | `(measured_upload / contracted_upload) * 100` |
-| `last_updated` | `sensor.multi_wan_speedtest_<id>_last_updated` | `timestamp` | Date & time of the most recent completed speed test |
+| `last_updated` | `sensor.multi_wan_speedtest_<id>_last_updated` | `timestamp` | Date & time of the most recent completed speed test (attributes: `test_duration_s`, `last_test_data_mb`, `bytes_received_mb`, `bytes_sent_mb`) |
 
 ### Diagnostic & DDNS Sensors (Hidden by Default)
 | Sensor (`translation_key`) | Category / Class | Default State | Description |
 | :--- | :--- | :--- | :--- |
-| `external_ip` | Diagnostic | Disabled | Public IPv4 detected on this WAN link |
+| `external_ip` | Diagnostic | Disabled | Public IPv4 detected on this WAN link (attributes: `previous_ip`, `last_ip_change`) |
 | `isp` | Diagnostic | Disabled | ISP name reported by the Speedtest server |
-| `server` | Diagnostic | Disabled | Location/name of the Speedtest server |
+| `server` | Diagnostic | Disabled | Location/name of the Speedtest server (attributes: `server_sponsor`, `server_id`, `server_country`, `server_distance_km`) |
 | `ddns_provider` | Diagnostic | Disabled | Configured DDNS provider (`none`, `duckdns`, `cloudflare`, etc.) |
 | `ddns_last_update` | `timestamp` / Diagnostic | Disabled | Date and time (UTC) of the last successful DDNS IP update |
 
@@ -277,7 +237,7 @@ All entities expose:
 - `contracted_download_mbps`: Contracted download bandwidth.
 - `contracted_upload_mbps`: Contracted upload bandwidth.
 - `port_range`: Assigned source port range (e.g., `51000-51099`).
-- Connectivity binary sensors additionally expose `isp`, `external_ip`, and `last_error`.
+- Connectivity binary sensors additionally expose `isp`, `external_ip`, `last_error`, `consecutive_failures`, `last_online`, and `offline_since`.
 
 ---
 
@@ -295,6 +255,29 @@ action: multi_wan_speedtest.run_speedtest
 data:
   wan_id: "wan1"
 ```
+
+---
+
+## 🩺 Diagnostics & Reporting Issues
+
+This integration implements Home Assistant's native **Diagnostics** feature, which includes an automatic **Source-Port PBR Routing Check** (`pbr_routing_check`):
+
+1. Go to **Settings** > **Devices & Services** > **Multi WAN Speedtest & DDNS**.
+2. Click the three-dots menu (`⋮`) next to your configured entry and select **Download diagnostics**.
+3. Open the downloaded JSON file and inspect `pbr_routing_check.pbr_routing_assessment`:
+   - `"status": "configured"` (`"pbr_configured": true`): Each WAN port range resolved a distinct public IP address — your router's PBR rules are working properly.
+   - `"status": "not_configured_same_ip"` (`"pbr_configured": false`): Multiple WAN port ranges exited through the **exact same public IP** — verify your router's PBR rules, Home Assistant static IP, and source port ranges.
+   - `"status": "blocked_or_unreachable"`: The default route works, but one or more WAN source port ranges could not reach the internet — verify firewall/PBR rules and link status.
+   - `"status": "port_range_conflict"`: Invalid or overlapping source port ranges are configured.
+
+> All sensitive DDNS credentials (tokens, passwords, hostnames, custom URLs) are automatically redacted, and public IPs are masked (`x.x`) with anonymous group labels (`ip_a`, `ip_b`) so the file is safe to share publicly.
+
+### Opening a GitHub Issue
+When [opening a bug report](https://github.com/fabiobrolo/multi_wan_speedtest/issues/new/choose), please always include:
+- The **Diagnostics JSON file** downloaded from Home Assistant.
+- Your **Home Assistant version**, **integration version**, and **router/gateway model & firmware**.
+- Your **Policy-Based Routing (PBR)** port range mapping on the router.
+- Relevant debug logs from `custom_components.multi_wan_speedtest`.
 
 ---
 

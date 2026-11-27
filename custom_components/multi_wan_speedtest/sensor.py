@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -51,6 +51,14 @@ SENSOR_DESCRIPTIONS: tuple[SensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key="jitter",
+        translation_key="jitter",
+        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
     ),
     SensorEntityDescription(
         key="perf_down",
@@ -172,4 +180,56 @@ class WanMetricSensor(MultiWanBaseEntity, SensorEntity):
                 return dt_util.as_utc(parsed) if parsed else None
 
         return val
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return sensor-specific diagnostic attributes."""
+        attrs = super().extra_state_attributes
+        data = self.coordinator.data or {}
+        link_data = data.get(self.link_id) or {}
+        key = self.entity_description.key
+
+        if key == "ping":
+            for src, dst in (
+                ("ping_min_ms", "ping_min_ms"),
+                ("ping_max_ms", "ping_max_ms"),
+                ("jitter", "jitter_ms"),
+                ("packet_loss_pct", "packet_loss_pct"),
+            ):
+                if link_data.get(src) is not None:
+                    attrs[dst] = link_data[src]
+        elif key == "jitter":
+            for src in ("ping_min_ms", "ping_max_ms", "packet_loss_pct"):
+                if link_data.get(src) is not None:
+                    attrs[src] = link_data[src]
+        elif key == "server":
+            for src in (
+                "server_sponsor",
+                "server_id",
+                "server_country",
+                "server_distance_km",
+            ):
+                if link_data.get(src) is not None:
+                    attrs[src] = link_data[src]
+        elif key == "last_updated":
+            for src in (
+                "test_duration_s",
+                "last_test_data_mb",
+                "bytes_received_mb",
+                "bytes_sent_mb",
+            ):
+                if link_data.get(src) is not None:
+                    attrs[src] = link_data[src]
+        elif key == "external_ip":
+            if link_data.get("previous_ip") is not None:
+                attrs["previous_ip"] = link_data["previous_ip"]
+            last_change = link_data.get("last_ip_change")
+            if last_change is not None:
+                attrs["last_ip_change"] = (
+                    last_change.isoformat()
+                    if hasattr(last_change, "isoformat")
+                    else last_change
+                )
+
+        return attrs
 

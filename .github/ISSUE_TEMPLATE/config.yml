@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation & PBR Configuration Guide (English)
+    url: https://github.com/fabiobrolo/multi_wan_speedtest#readme
+    about: Read the gateway PBR configuration guide and troubleshooting steps before opening an issue.
+  - name: Documentação e Guia de PBR (Português)
+    url: https://github.com/fabiobrolo/multi_wan_speedtest/blob/main/README.pt-BR.md
+    about: Consulte o guia de configuração de roteamento PBR e diagnóstico antes de abrir uma issue.

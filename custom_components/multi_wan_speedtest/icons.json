@@ -4,6 +4,7 @@
       "down_mbps": { "default": "mdi:download-network" },
       "up_mbps": { "default": "mdi:upload-network" },
       "ping": { "default": "mdi:timer-outline" },
+      "jitter": { "default": "mdi:pulse" },
       "perf_down": { "default": "mdi:gauge" },
       "perf_up": { "default": "mdi:gauge" },
       "external_ip": { "default": "mdi:ip" },
@@ -21,7 +22,8 @@
     }
   },
   "services": {
-    "run_speedtest": "mdi:play-speed"
+    "run_speedtest": {
+      "service": "mdi:play-speed"
+    }
   }
 }
-

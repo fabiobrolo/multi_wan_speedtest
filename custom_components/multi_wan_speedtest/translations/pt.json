@@ -206,23 +206,145 @@
   },
   "entity": {
     "sensor": {
-      "down_mbps": { "name": "{wan} Download" },
-      "up_mbps": { "name": "{wan} Upload" },
-      "ping": { "name": "{wan} Ping" },
-      "perf_down": { "name": "{wan} Eficiência Download" },
-      "perf_up": { "name": "{wan} Eficiência Upload" },
-      "external_ip": { "name": "{wan} IP Externo" },
-      "isp": { "name": "{wan} Provedor (ISP)" },
-      "server": { "name": "{wan} Servidor" },
-      "ddns_provider": { "name": "{wan} Provedor DDNS" },
-      "ddns_last_update": { "name": "{wan} Última Atualização DDNS" },
-      "last_updated": { "name": "{wan} Última Atualização" }
+      "down_mbps": {
+        "name": "{wan} Download",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" }
+        }
+      },
+      "up_mbps": {
+        "name": "{wan} Upload",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" }
+        }
+      },
+      "ping": {
+        "name": "{wan} Ping",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" },
+          "ping_min_ms": { "name": "Ping mínimo (ms)" },
+          "ping_max_ms": { "name": "Ping máximo (ms)" },
+          "jitter_ms": { "name": "Jitter (ms)" },
+          "packet_loss_pct": { "name": "Perda de pacotes (%)" }
+        }
+      },
+      "jitter": {
+        "name": "{wan} Jitter",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" },
+          "ping_min_ms": { "name": "Ping mínimo (ms)" },
+          "ping_max_ms": { "name": "Ping máximo (ms)" },
+          "packet_loss_pct": { "name": "Perda de pacotes (%)" }
+        }
+      },
+      "perf_down": {
+        "name": "{wan} Eficiência Download",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" }
+        }
+      },
+      "perf_up": {
+        "name": "{wan} Eficiência Upload",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" }
+        }
+      },
+      "external_ip": {
+        "name": "{wan} IP Externo",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" },
+          "previous_ip": { "name": "IP anterior" },
+          "last_ip_change": { "name": "Última alteração de IP" }
+        }
+      },
+      "isp": {
+        "name": "{wan} Provedor (ISP)",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" }
+        }
+      },
+      "server": {
+        "name": "{wan} Servidor",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" },
+          "server_sponsor": { "name": "Patrocinador do servidor" },
+          "server_id": { "name": "ID do servidor" },
+          "server_country": { "name": "País do servidor" },
+          "server_distance_km": { "name": "Distância do servidor (km)" }
+        }
+      },
+      "ddns_provider": {
+        "name": "{wan} Provedor DDNS",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" }
+        }
+      },
+      "ddns_last_update": {
+        "name": "{wan} Última Atualização DDNS",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" }
+        }
+      },
+      "last_updated": {
+        "name": "{wan} Última Atualização",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" },
+          "test_duration_s": { "name": "Duração do teste (s)" },
+          "last_test_data_mb": { "name": "Dados consumidos no teste (MB)" },
+          "bytes_received_mb": { "name": "Dados recebidos (MB)" },
+          "bytes_sent_mb": { "name": "Dados enviados (MB)" }
+        }
+      }
     },
     "binary_sensor": {
-      "connectivity": { "name": "{wan} Conectividade" }
+      "connectivity": {
+        "name": "{wan} Conectividade",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" },
+          "isp": { "name": "Provedor (ISP)" },
+          "external_ip": { "name": "IP externo" },
+          "last_error": { "name": "Último erro" },
+          "consecutive_failures": { "name": "Falhas consecutivas" },
+          "last_online": { "name": "Última vez online" },
+          "offline_since": { "name": "Offline desde" }
+        }
+      }
     },
     "button": {
-      "run_speedtest": { "name": "{wan} Executar Speedtest" }
+      "run_speedtest": {
+        "name": "{wan} Executar Speedtest",
+        "state_attributes": {
+          "contracted_download_mbps": { "name": "Download contratado (Mbps)" },
+          "contracted_upload_mbps": { "name": "Upload contratado (Mbps)" },
+          "port_range": { "name": "Faixa de portas de origem" }
+        }
+      }
     }
   },
   "services": {
