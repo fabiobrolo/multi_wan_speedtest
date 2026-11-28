@@ -4,8 +4,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 import logging
-import math
-from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
@@ -47,7 +45,7 @@ from .const import (
     PLATFORMS,
     SERVICE_RUN_SPEEDTEST,
 )
-from .coordinator import MultiWanCoordinator, uninstall_socket_patch
+from .coordinator import MultiWanCoordinator
 from .entity import get_gateway_device
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,107 +70,6 @@ RUN_SPEEDTEST_SCHEMA = vol.Schema(
     },
     extra=vol.REMOVE_EXTRA,
 )
-
-
-def _ensure_brand_assets() -> None:
-    """Ensure Light and Dark brand PNG assets exist in the integration directory."""
-    base_dir = Path(__file__).parent
-    brand_dir = base_dir / "brand"
-    required = (
-        "icon.png",
-        "icon@2x.png",
-        "logo.png",
-        "logo@2x.png",
-        "dark_icon.png",
-        "dark_icon@2x.png",
-        "dark_logo.png",
-        "dark_logo@2x.png",
-    )
-    if all((brand_dir / name).exists() for name in required):
-        return
-
-    try:
-        from PIL import Image, ImageDraw
-    except ImportError:
-        return
-
-    brand_dir.mkdir(parents=True, exist_ok=True)
-
-    def _draw_icon(size: int, dark: bool) -> Image.Image:
-        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(img)
-        pad = int(size * 0.06)
-        radius = int(size * 0.22)
-        bg = (15, 23, 42, 255) if dark else (239, 246, 255, 255)
-        border = (56, 189, 248, 255) if dark else (37, 99, 235, 255)
-        draw.rounded_rectangle(
-            [pad, pad, size - pad, size - pad],
-            radius=radius,
-            fill=bg,
-            outline=border,
-            width=max(2, int(size * 0.025)),
-        )
-        cx, cy = size // 2, int(size * 0.56)
-        arc_r = int(size * 0.32)
-        bbox = [cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r]
-        w1 = max(4, int(size * 0.055))
-        draw.arc(bbox, start=180, end=270, fill=(14, 165, 233, 255), width=w1)
-        draw.arc(bbox, start=270, end=360, fill=(16, 185, 129, 255), width=w1)
-
-        inner_r = int(size * 0.22)
-        bbox2 = [cx - inner_r, cy - inner_r, cx + inner_r, cy + inner_r]
-        w2 = max(3, int(size * 0.04))
-        draw.arc(bbox2, start=195, end=345, fill=(59, 130, 246, 200), width=w2)
-
-        angle = math.radians(-35)
-        nx = cx + int(arc_r * 0.78 * math.cos(angle))
-        ny = cy + int(arc_r * 0.78 * math.sin(angle))
-        needle_color = (248, 250, 252, 255) if dark else (30, 41, 59, 255)
-        draw.line(
-            [(cx, cy), (nx, ny)],
-            fill=needle_color,
-            width=max(3, int(size * 0.035)),
-        )
-        dot_r = max(4, int(size * 0.045))
-        draw.ellipse(
-            [cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r],
-            fill=(16, 185, 129, 255),
-        )
-        return img
-
-    def _draw_logo(w: int, h: int, dark: bool) -> Image.Image:
-        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        icon_img = _draw_icon(h, dark)
-        img.paste(icon_img, (0, 0), icon_img)
-        draw = ImageDraw.Draw(img)
-        bar_x = int(h * 1.08)
-        draw.rounded_rectangle(
-            [bar_x, int(h * 0.28), int(w * 0.88), int(h * 0.44)],
-            radius=max(3, int(h * 0.06)),
-            fill=(14, 165, 233, 255),
-        )
-        draw.rounded_rectangle(
-            [bar_x, int(h * 0.56), int(w * 0.72), int(h * 0.72)],
-            radius=max(3, int(h * 0.06)),
-            fill=(16, 185, 129, 255),
-        )
-        return img
-
-    targets = {
-        "icon.png": _draw_icon(256, False),
-        "icon@2x.png": _draw_icon(512, False),
-        "dark_icon.png": _draw_icon(256, True),
-        "dark_icon@2x.png": _draw_icon(512, True),
-        "logo.png": _draw_logo(512, 256, False),
-        "logo@2x.png": _draw_logo(1024, 512, False),
-        "dark_logo.png": _draw_logo(512, 256, True),
-        "dark_logo@2x.png": _draw_logo(1024, 512, True),
-    }
-
-    for filename, image in targets.items():
-        image.save(brand_dir / filename, format="PNG")
-        if filename in ("icon.png", "logo.png"):
-            image.save(base_dir / filename, format="PNG")
 
 
 def _get_loaded_coordinators(
@@ -268,7 +165,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: MultiWanConfigEntry) -> 
     """Set up Multi WAN Speedtest from a UI config entry."""
     hass.data.setdefault(DOMAIN, {})
     _async_register_services(hass)
-    await hass.async_add_executor_job(_ensure_brand_assets)
 
     config: dict[str, Any] = {**entry.data, **entry.options}
     try:
@@ -453,5 +349,4 @@ async def async_unload_entry(
             hass.data[DOMAIN].pop(entry.entry_id, None)
             if not hass.data[DOMAIN]:
                 hass.data.pop(DOMAIN, None)
-                uninstall_socket_patch()
     return unload_ok

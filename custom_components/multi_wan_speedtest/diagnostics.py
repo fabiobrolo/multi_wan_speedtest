@@ -2,10 +2,7 @@
 from __future__ import annotations
 
 import logging
-import time
 from typing import Any
-import urllib.error
-import urllib.request
 
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import __version__ as HA_VERSION
@@ -35,17 +32,13 @@ from .const import (
     MAX_PORT,
     MIN_PORT,
 )
-from .coordinator import force_source_ports, install_socket_patch
+from .coordinator import async_run_worker
 from .entity import get_gateway_device
 
 _LOGGER = logging.getLogger(__name__)
 
-_PROBE_URLS: tuple[str, ...] = (
-    "https://api.ipify.org",
-    "https://checkip.amazonaws.com",
-    "https://ifconfig.me/ip",
-)
 _PROBE_TIMEOUT_SECONDS = 5.0
+_PROBE_PROCESS_TIMEOUT_SECONDS = 20.0
 
 _SENSITIVE_KEY_SUFFIXES: tuple[str, ...] = (
     CONF_DDNS_TOKEN,
@@ -88,49 +81,30 @@ def _mask_ip(ip: str | None) -> str | None:
     return "REDACTED"
 
 
-def _probe_external_ip(port_start: int | None = None, port_end: int | None = None) -> dict[str, Any]:
-    """Perform a lightweight outbound HTTPS probe to detect the external IP.
+async def _async_probe_external_ip(
+    port_start: int | None = None, port_end: int | None = None
+) -> dict[str, Any]:
+    """Perform a lightweight outbound HTTPS probe in an isolated child process.
 
-    When port_start and port_end are provided, binds outbound sockets strictly to
-    that source-port range to verify Policy-Based Routing (PBR) behavior.
+    When port_start and port_end are provided, binds outbound sockets in the
+    child process strictly to that source-port range to verify PBR behavior.
     """
-    install_socket_patch()
-    start_ts = time.monotonic()
-    last_error: str | None = None
-
-    for url in _PROBE_URLS:
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": f"HomeAssistant-MultiWanSpeedtest/{INTEGRATION_VERSION}"},
+    start_arg = str(port_start) if (port_start is not None and port_end is not None) else "0"
+    end_arg = str(port_end) if (port_start is not None and port_end is not None) else "0"
+    user_agent = f"HomeAssistant-MultiWanSpeedtest/{INTEGRATION_VERSION}"
+    try:
+        return await async_run_worker(
+            ["probe", start_arg, end_arg, str(_PROBE_TIMEOUT_SECONDS), user_agent],
+            timeout=_PROBE_PROCESS_TIMEOUT_SECONDS,
         )
-        try:
-            if port_start is not None and port_end is not None:
-                with force_source_ports(port_start, port_end):
-                    with urllib.request.urlopen(req, timeout=_PROBE_TIMEOUT_SECONDS) as resp:
-                        raw_ip = resp.read().decode("utf-8", errors="ignore").strip()
-            else:
-                with urllib.request.urlopen(req, timeout=_PROBE_TIMEOUT_SECONDS) as resp:
-                    raw_ip = resp.read().decode("utf-8", errors="ignore").strip()
-
-            if raw_ip:
-                return {
-                    "reachable": True,
-                    "ip": raw_ip,
-                    "probe_endpoint": url,
-                    "latency_ms": round((time.monotonic() - start_ts) * 1000, 1),
-                    "error": None,
-                }
-        except (urllib.error.URLError, TimeoutError, OSError) as err:
-            last_error = str(err)
-            continue
-
-    return {
-        "reachable": False,
-        "ip": None,
-        "probe_endpoint": None,
-        "latency_ms": round((time.monotonic() - start_ts) * 1000, 1),
-        "error": last_error or "Probe failed",
-    }
+    except Exception as err:  # noqa: BLE001
+        return {
+            "reachable": False,
+            "ip": None,
+            "probe_endpoint": None,
+            "latency_ms": None,
+            "error": str(err) or "Probe failed",
+        }
 
 
 def _check_port_ranges(links: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], bool, bool]:
@@ -176,14 +150,14 @@ def _check_port_ranges(links: list[dict[str, Any]]) -> tuple[dict[str, dict[str,
     return details, all_valid, non_overlapping
 
 
-def _run_pbr_routing_diagnostics(
+async def _async_run_pbr_routing_diagnostics(
     links: list[dict[str, Any]],
     coordinator_data: dict[str, Any],
 ) -> dict[str, Any]:
     """Run live source-port probes and assess whether router PBR is working."""
     port_details, all_ports_valid, non_overlapping = _check_port_ranges(links)
 
-    default_probe = _probe_external_ip()
+    default_probe = await _async_probe_external_ip()
     default_ip: str | None = default_probe.get("ip")
 
     # Assign deterministic anonymous labels (ip_a, ip_b, ...) so public issue
@@ -215,7 +189,7 @@ def _run_pbr_routing_diagnostics(
             _get_ip_group(str(speedtest_ip))
 
         if p_info["port_range_valid"]:
-            probe = _probe_external_ip(p_info["port_start"], p_info["port_end"])
+            probe = await _async_probe_external_ip(p_info["port_start"], p_info["port_end"])
         else:
             probe = {
                 "reachable": False,
@@ -376,9 +350,8 @@ async def async_get_config_entry_diagnostics(
     merged_config = {**entry.data, **entry.options}
     redact_keys = _collect_keys_to_redact(merged_config)
 
-    # Run live source-port PBR verification in executor so the event loop is never blocked
-    pbr_routing_check = await hass.async_add_executor_job(
-        _run_pbr_routing_diagnostics,
+    # Run live source-port PBR verification in isolated child processes
+    pbr_routing_check = await _async_run_pbr_routing_diagnostics(
         coordinator.links,
         coordinator_data,
     )

@@ -1,21 +1,13 @@
-"""DataUpdateCoordinator for Multi WAN Speedtest with safe HTTP connection binding and persistent storage."""
+"""DataUpdateCoordinator for Multi WAN Speedtest with isolated child-process execution and persistent storage."""
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
 from datetime import datetime, timedelta
-import errno
-import http.client
+import json
 import logging
-import random
-import socket
-import threading
-import time
+from pathlib import Path
+import sys
 from typing import Any, TypedDict
-from urllib.parse import urlparse
-import urllib.request
-
-import speedtest
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -50,33 +42,8 @@ from .ddns import DDNSAuthError, DDNSManager
 
 _LOGGER = logging.getLogger(__name__)
 
-# --- Strict Thread-Level Socket Isolation ---
-_speedtest_lock = threading.Lock()
-_active_speedtest_threads: dict[int, tuple[int, int]] = {}
-_patch_installed = False
-
-_ORIG_CREATE_CONN_ATTR = "_mws_orig_create_connection"
-_ORIG_THREAD_START_ATTR = "_mws_orig_thread_start"
-
-if not hasattr(socket, _ORIG_CREATE_CONN_ATTR):
-    setattr(socket, _ORIG_CREATE_CONN_ATTR, socket.create_connection)
-if not hasattr(threading.Thread, _ORIG_THREAD_START_ATTR):
-    setattr(threading.Thread, _ORIG_THREAD_START_ATTR, threading.Thread.start)
-
-_original_create_connection = getattr(socket, _ORIG_CREATE_CONN_ATTR)
-_original_thread_start = getattr(threading.Thread, _ORIG_THREAD_START_ATTR)
-
-_ADDR_IN_USE_ERRNOS = {
-    errno.EADDRINUSE,
-    errno.EADDRNOTAVAIL,
-    errno.EACCES,
-    98,
-    99,
-    48,
-    49,
-    10048,
-    10049,
-}
+_WORKER_SCRIPT = Path(__file__).with_name("speedtest_worker.py")
+_SPEEDTEST_PROCESS_TIMEOUT_S = max(SPEEDTEST_TIMEOUT_SECONDS * 4, 150)
 
 
 class WanLinkState(TypedDict, total=False):
@@ -114,240 +81,59 @@ class WanLinkState(TypedDict, total=False):
     consecutive_failures: int
 
 
-_LATENCY_PROBE_SAMPLES = 8
-_LATENCY_PROBE_TIMEOUT_S = 3.0
-
-
-def _measure_latency_quality(
-    server_url: str | None, samples: int = _LATENCY_PROBE_SAMPLES
-) -> dict[str, float | None]:
-    """Measure avg/min/max latency, jitter, and probe loss over a keep-alive connection.
-
-    Reusing a single HTTP(S) connection eliminates TCP/TLS handshake overhead from
-    per-sample timings, guaranteeing ping_min_ms <= ping_avg_ms <= ping_max_ms while
-    consuming only one local source port.
-    """
-    empty: dict[str, float | None] = {
-        "ping_avg_ms": None,
-        "jitter": None,
-        "ping_min_ms": None,
-        "ping_max_ms": None,
-        "packet_loss_pct": None,
-    }
-    if not server_url:
-        return empty
-
-    base_url = server_url.rsplit("/", 1)[0]
-    parsed = urlparse(base_url)
-    host = parsed.hostname
-    if not host:
-        return empty
-
-    is_https = parsed.scheme == "https"
-    port = parsed.port or (443 if is_https else 80)
-    base_path = parsed.path.rstrip("/")
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Connection": "keep-alive",
-        "Cache-Control": "no-cache",
-    }
-
-    latencies: list[float] = []
-    failed = 0
-    conn: http.client.HTTPConnection | None = None
-
-    try:
-        conn = (
-            http.client.HTTPSConnection(host, port, timeout=_LATENCY_PROBE_TIMEOUT_S)
-            if is_https
-            else http.client.HTTPConnection(host, port, timeout=_LATENCY_PROBE_TIMEOUT_S)
-        )
-        # Warmup request to establish TCP/TLS handshake outside timed samples
-        try:
-            conn.request("GET", f"{base_path}/latency.txt?x=warmup", headers=headers)
-            resp = conn.getresponse()
-            resp.read(64)
-        except Exception:  # noqa: BLE001
-            conn.close()
-            conn = (
-                http.client.HTTPSConnection(host, port, timeout=_LATENCY_PROBE_TIMEOUT_S)
-                if is_https
-                else http.client.HTTPConnection(host, port, timeout=_LATENCY_PROBE_TIMEOUT_S)
-            )
-
-        for idx in range(samples):
-            path = f"{base_path}/latency.txt?x={int(time.time() * 1000)}{idx}"
-            t0 = time.perf_counter()
-            try:
-                conn.request("GET", path, headers=headers)
-                resp = conn.getresponse()
-                resp.read(64)
-                if resp.status < 400:
-                    latencies.append((time.perf_counter() - t0) * 1000.0)
-                else:
-                    failed += 1
-            except Exception:  # noqa: BLE001
-                failed += 1
-                try:
-                    conn.close()
-                except Exception:  # noqa: BLE001
-                    pass
-                conn = (
-                    http.client.HTTPSConnection(host, port, timeout=_LATENCY_PROBE_TIMEOUT_S)
-                    if is_https
-                    else http.client.HTTPConnection(host, port, timeout=_LATENCY_PROBE_TIMEOUT_S)
-                )
-    finally:
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception:  # noqa: BLE001
-                pass
-
-    if not latencies:
-        return empty
-
-    if len(latencies) >= 2:
-        diffs = [abs(b - a) for a, b in zip(latencies, latencies[1:])]
-        jitter_ms = round(sum(diffs) / len(diffs), 2)
-    else:
-        jitter_ms = 0.0
-
-    return {
-        "ping_avg_ms": round(sum(latencies) / len(latencies), 1),
-        "jitter": jitter_ms,
-        "ping_min_ms": round(min(latencies), 1),
-        "ping_max_ms": round(max(latencies), 1),
-        "packet_loss_pct": round((failed / samples) * 100.0, 1),
-    }
-
-
 type MultiWanRuntimeState = dict[str, WanLinkState]
 
 
-def _bound_create_connection(
-    address: tuple[str, int],
-    timeout: Any = socket._GLOBAL_DEFAULT_TIMEOUT,  # noqa: SLF001
-    source_address: tuple[str, int] | None = None,
-    *,
-    all_errors: bool = False,
-) -> socket.socket:
-    """Intercept outgoing TCP connections ONLY for active Speedtest threads.
-
-    Sets SO_REUSEADDR and SO_REUSEPORT before binding so local ports in TIME_WAIT
-    from recent speedtest runs can be reused immediately for new remote endpoints.
-    """
-    ident = threading.get_ident()
-    with _speedtest_lock:
-        port_range = _active_speedtest_threads.get(ident)
-
-    if not port_range or source_address is not None:
-        return _original_create_connection(address, timeout, source_address)
-
-    start, end = port_range
-    if start <= 0 or end < start:
-        return _original_create_connection(address, timeout, source_address)
-
-    host, dest_port = address
-    ports = list(range(start, end + 1))
-    random.shuffle(ports)
-
-    last_err: Exception | None = None
-    addr_infos = socket.getaddrinfo(
-        host, dest_port, socket.AF_INET, socket.SOCK_STREAM
+async def async_run_worker(
+    args: list[str],
+    timeout: float,
+    active_processes: set[asyncio.subprocess.Process] | None = None,
+) -> dict[str, Any]:
+    """Run the isolated child Python worker and return its decoded JSON data payload."""
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        str(_WORKER_SCRIPT),
+        *args,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
     )
-    if not addr_infos:
-        addr_infos = socket.getaddrinfo(
-            host, dest_port, socket.AF_UNSPEC, socket.SOCK_STREAM
-        )
+    if active_processes is not None:
+        active_processes.add(proc)
 
-    for res in addr_infos:
-        af, socktype, proto, _canonname, sa = res
-        for port in ports:
-            sock: socket.socket | None = None
-            try:
-                sock = socket.socket(af, socktype, proto)
-                if (
-                    timeout is not socket._GLOBAL_DEFAULT_TIMEOUT  # noqa: SLF001
-                    and timeout is not None
-                ):
-                    sock.settimeout(float(timeout))
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                if hasattr(socket, "SO_REUSEPORT"):
-                    try:
-                        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-                    except OSError:
-                        pass
-                bind_addr = ("::", port) if af == socket.AF_INET6 else ("0.0.0.0", port)
-                sock.bind(bind_addr)
-                sock.connect(sa)
-                return sock
-            except OSError as err:
-                last_err = err
-                if sock is not None:
-                    sock.close()
-                if err.errno in _ADDR_IN_USE_ERRNOS:
-                    continue
-                break
-
-    if last_err is not None:
-        raise last_err
-    raise OSError("getaddrinfo returned an empty list")
-
-
-def _hooked_thread_start(self: threading.Thread, *args: Any, **kwargs: Any) -> Any:
-    """Propagate the bound source port range to child threads spawned by speedtest-cli."""
-    parent_ident = threading.get_ident()
-    with _speedtest_lock:
-        port_range = _active_speedtest_threads.get(parent_ident)
-
-    if port_range:
-        orig_run = self.run
-
-        def _wrapped_run(*a: Any, **k: Any) -> Any:
-            child_ident = threading.get_ident()
-            with _speedtest_lock:
-                _active_speedtest_threads[child_ident] = port_range
-            try:
-                return orig_run(*a, **k)
-            finally:
-                with _speedtest_lock:
-                    _active_speedtest_threads.pop(child_ident, None)
-
-        self.run = _wrapped_run  # type: ignore[method-assign]
-
-    return _original_thread_start(self, *args, **kwargs)
-
-
-def install_socket_patch() -> None:
-    """Idempotently install the thread-isolated socket patch."""
-    global _patch_installed
-    if not _patch_installed:
-        socket.create_connection = _bound_create_connection  # type: ignore[assignment]
-        threading.Thread.start = _hooked_thread_start  # type: ignore[method-assign]
-        _patch_installed = True
-
-
-def uninstall_socket_patch() -> None:
-    """Restore original Python socket and threading functions."""
-    global _patch_installed
-    if _patch_installed:
-        socket.create_connection = _original_create_connection
-        threading.Thread.start = _original_thread_start  # type: ignore[method-assign]
-        _patch_installed = False
-
-
-@contextmanager
-def force_source_ports(port_start: int, port_end: int):
-    """Temporarily bind outgoing sockets to the given port range for the current thread."""
-    ident = threading.get_ident()
-    with _speedtest_lock:
-        _active_speedtest_threads[ident] = (port_start, port_end)
     try:
-        yield
+        stdout_bytes, stderr_bytes = await asyncio.wait_for(
+            proc.communicate(), timeout=timeout
+        )
+    except TimeoutError as err:
+        proc.kill()
+        await proc.wait()
+        raise TimeoutError(f"Worker timed out after {timeout:.0f}s") from err
+    except asyncio.CancelledError:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+        raise
     finally:
-        with _speedtest_lock:
-            _active_speedtest_threads.pop(ident, None)
+        if active_processes is not None:
+            active_processes.discard(proc)
+
+    raw_out = stdout_bytes.decode("utf-8", errors="replace").strip()
+    if not raw_out:
+        raw_err = stderr_bytes.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(raw_err or f"Worker exited with code {proc.returncode}")
+
+    try:
+        payload = json.loads(raw_out)
+    except json.JSONDecodeError as err:
+        raw_err = stderr_bytes.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(
+            f"Invalid worker JSON output: {raw_err or raw_out[:200]}"
+        ) from err
+
+    if not payload.get("ok"):
+        raise RuntimeError(str(payload.get("error") or "Worker execution failed"))
+
+    return dict(payload["data"])
 
 
 class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
@@ -381,8 +167,7 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
         }
         self._debounce_tasks: dict[str, asyncio.Task[None]] = {}
         self._background_tasks: set[asyncio.Task[Any]] = set()
-
-        install_socket_patch()
+        self._active_processes: set[asyncio.subprocess.Process] = set()
 
         interval_minutes = int(
             config.get(CONF_TEST_INTERVAL_MINUTES, DEFAULT_TEST_INTERVAL_MINUTES)
@@ -404,11 +189,20 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
         return self._wan_locks[link_id]
 
     async def async_shutdown_tasks(self) -> None:
-        """Cancel any pending debounce tasks when unloading the config entry."""
+        """Cancel pending debounce tasks and terminate active worker subprocesses on unload."""
         for task in list(self._debounce_tasks.values()):
             if not task.done():
                 task.cancel()
         self._debounce_tasks.clear()
+
+        for proc in list(self._active_processes):
+            if proc.returncode is None:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                await proc.wait()
+        self._active_processes.clear()
 
     async def async_load_cached_data(self) -> None:
         """Restore previously stored metrics from disk for instant startup."""
@@ -499,9 +293,7 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
         """Periodic coordinator polling across all configured WAN links."""
         try:
             async with self._execution_lock:
-                data = await asyncio.shield(
-                    self.hass.async_add_executor_job(self._run_all_speedtests)
-                )
+                data = await asyncio.shield(self._async_run_all_speedtests())
 
             if not data:
                 raise RuntimeError("Empty speedtest result set")
@@ -666,9 +458,7 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
             try:
                 async with self._execution_lock:
                     new_wan_data = await asyncio.shield(
-                        self.hass.async_add_executor_job(
-                            self._run_single_speedtest, link_id
-                        )
+                        self._async_run_single_speedtest(link_id)
                     )
             except asyncio.CancelledError:
                 _LOGGER.debug(
@@ -705,18 +495,20 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
         """Trigger a non-blocking speedtest refresh for a specific WAN link."""
         await self.async_trigger_wan_speedtest(link_id)
 
-    def _run_all_speedtests(self) -> MultiWanRuntimeState:
-        """Run speedtests sequentially across all configured WAN interfaces (in executor)."""
+    async def _async_run_all_speedtests(self) -> MultiWanRuntimeState:
+        """Run speedtests sequentially across all configured WAN interfaces."""
         results: MultiWanRuntimeState = dict(self.data) if self.data else {}
         for link in self.links:
             link_id = str(link[CONF_ID])
-            res = self._run_single_speedtest(link_id)
+            res = await self._async_run_single_speedtest(link_id)
             if res:
                 results[link_id] = res
         return results
 
-    def _run_single_speedtest(self, target_link_id: str) -> WanLinkState | None:
-        """Run speedtest for a single WAN interface with automatic retry on transient failure."""
+    async def _async_run_single_speedtest(
+        self, target_link_id: str
+    ) -> WanLinkState | None:
+        """Run speedtest for a single WAN in an isolated child Python process."""
         link = next(
             (l for l in self.links if str(l.get(CONF_ID)) == target_link_id), None
         )
@@ -724,8 +516,8 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
             return None
 
         l_name = str(link.get(CONF_FRIENDLY_NAME, target_link_id))
-        p_start = int(link.get(CONF_PORT_START, 0))
-        p_end = int(link.get(CONF_PORT_END, 0))
+        p_start = int(link.get(CONF_PORT_START, 0) or 0)
+        p_end = int(link.get(CONF_PORT_END, 0) or 0)
         provider = str(link.get(CONF_DDNS_PROVIDER, DDNS_PROVIDER_NONE))
 
         _LOGGER.info(
@@ -735,122 +527,80 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
             p_end,
         )
 
-        opener = urllib.request.build_opener()
-        opener.addheaders = [
-            (
-                "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            )
-        ]
-        urllib.request.install_opener(opener)
-
         current_link_data: WanLinkState = dict(
             (self.data or {}).get(target_link_id, {})
         )  # type: ignore[assignment]
         last_exc: Exception | None = None
 
         for attempt in range(1, SPEEDTEST_MAX_RETRIES + 1):
-            t_start = time.monotonic()
             try:
-                with force_source_ports(p_start, p_end):
-                    st = speedtest.Speedtest(
-                        secure=True, timeout=SPEEDTEST_TIMEOUT_SECONDS
-                    )
-                    st.get_servers()
-                    st.get_best_server()
+                metrics = await async_run_worker(
+                    [
+                        "speedtest",
+                        str(p_start),
+                        str(p_end),
+                        str(SPEEDTEST_TIMEOUT_SECONDS),
+                    ],
+                    timeout=_SPEEDTEST_PROCESS_TIMEOUT_S,
+                    active_processes=self._active_processes,
+                )
 
-                    client_info = st.results.client or {}
-                    server_info = st.results.server or {}
-                    current_ip = client_info.get("ip")
+                down_mbps = float(metrics["down_mbps"])
+                up_mbps = float(metrics["up_mbps"])
+                c_down = float(link.get(CONF_CONTRACTED_DOWNLOAD, 0.0) or 0.0)
+                c_up = float(link.get(CONF_CONTRACTED_UPLOAD, 0.0) or 0.0)
+                perf_down = (
+                    round((down_mbps / c_down) * 100, 1) if c_down > 0 else 0.0
+                )
+                perf_up = round((up_mbps / c_up) * 100, 1) if c_up > 0 else 0.0
 
-                    # Measure real jitter, ping min/max, and probe loss on the selected server
-                    latency_quality = _measure_latency_quality(server_info.get("url"))
+                now_utc = dt_util.utcnow()
+                current_ip = metrics.get("external_ip")
+                prev_recorded_ip = current_link_data.get("external_ip")
+                previous_ip = current_link_data.get("previous_ip")
+                last_ip_change = current_link_data.get("last_ip_change")
+                if (
+                    current_ip
+                    and prev_recorded_ip
+                    and str(current_ip) != str(prev_recorded_ip)
+                ):
+                    previous_ip = str(prev_recorded_ip)
+                    last_ip_change = now_utc
 
-                    download_bps = st.download(threads=4)
-                    upload_bps = st.upload(threads=4, pre_allocate=False)
+                self._wan_consecutive_failures[target_link_id] = 0
 
-                    test_duration_s = round(time.monotonic() - t_start, 1)
-                    down_mbps = round(download_bps / 1_000_000, 2)
-                    up_mbps = round(upload_bps / 1_000_000, 2)
-                    ping_ms = (
-                        latency_quality["ping_avg_ms"]
-                        if latency_quality["ping_avg_ms"] is not None
-                        else round(float(st.results.ping), 1)
-                    )
-
-                    c_down = float(link.get(CONF_CONTRACTED_DOWNLOAD, 0.0) or 0.0)
-                    c_up = float(link.get(CONF_CONTRACTED_UPLOAD, 0.0) or 0.0)
-
-                    perf_down = (
-                        round((down_mbps / c_down) * 100, 1) if c_down > 0 else 0.0
-                    )
-                    perf_up = round((up_mbps / c_up) * 100, 1) if c_up > 0 else 0.0
-
-                    bytes_recv = int(getattr(st.results, "bytes_received", 0) or 0)
-                    bytes_sent = int(getattr(st.results, "bytes_sent", 0) or 0)
-                    bytes_recv_mb = round(bytes_recv / (1024 * 1024), 2)
-                    bytes_sent_mb = round(bytes_sent / (1024 * 1024), 2)
-                    total_data_mb = round((bytes_recv + bytes_sent) / (1024 * 1024), 2)
-
-                    raw_dist = server_info.get("d")
-                    try:
-                        server_distance_km = (
-                            round(float(raw_dist), 1) if raw_dist is not None else None
-                        )
-                    except (ValueError, TypeError):
-                        server_distance_km = None
-
-                    now_utc = dt_util.utcnow()
-
-                    prev_recorded_ip = current_link_data.get("external_ip")
-                    previous_ip = current_link_data.get("previous_ip")
-                    last_ip_change = current_link_data.get("last_ip_change")
-                    if (
-                        current_ip
-                        and prev_recorded_ip
-                        and str(current_ip) != str(prev_recorded_ip)
-                    ):
-                        previous_ip = str(prev_recorded_ip)
-                        last_ip_change = now_utc
-
-                    self._wan_consecutive_failures[target_link_id] = 0
-
-                    return {
-                        "connected": True,
-                        "last_error": None,
-                        "down_mbps": down_mbps,
-                        "up_mbps": up_mbps,
-                        "ping": ping_ms,
-                        "jitter": latency_quality["jitter"],
-                        "ping_min_ms": latency_quality["ping_min_ms"],
-                        "ping_max_ms": latency_quality["ping_max_ms"],
-                        "packet_loss_pct": latency_quality["packet_loss_pct"],
-                        "perf_down": perf_down,
-                        "perf_up": perf_up,
-                        "external_ip": current_ip,
-                        "previous_ip": previous_ip,
-                        "last_ip_change": last_ip_change,
-                        "isp": client_info.get("isp"),
-                        "server": server_info.get("name"),
-                        "server_sponsor": server_info.get("sponsor"),
-                        "server_id": (
-                            str(server_info.get("id"))
-                            if server_info.get("id") is not None
-                            else None
-                        ),
-                        "server_country": server_info.get("country"),
-                        "server_distance_km": server_distance_km,
-                        "test_duration_s": test_duration_s,
-                        "last_test_data_mb": total_data_mb,
-                        "bytes_received_mb": bytes_recv_mb,
-                        "bytes_sent_mb": bytes_sent_mb,
-                        "last_updated": now_utc,
-                        "last_online": now_utc,
-                        "offline_since": None,
-                        "ddns_provider": provider,
-                        "ddns_last_update": current_link_data.get("ddns_last_update"),
-                        "consecutive_failures": 0,
-                    }
+                return {
+                    "connected": True,
+                    "last_error": None,
+                    "down_mbps": down_mbps,
+                    "up_mbps": up_mbps,
+                    "ping": metrics.get("ping"),
+                    "jitter": metrics.get("jitter"),
+                    "ping_min_ms": metrics.get("ping_min_ms"),
+                    "ping_max_ms": metrics.get("ping_max_ms"),
+                    "packet_loss_pct": metrics.get("packet_loss_pct"),
+                    "perf_down": perf_down,
+                    "perf_up": perf_up,
+                    "external_ip": current_ip,
+                    "previous_ip": previous_ip,
+                    "last_ip_change": last_ip_change,
+                    "isp": metrics.get("isp"),
+                    "server": metrics.get("server"),
+                    "server_sponsor": metrics.get("server_sponsor"),
+                    "server_id": metrics.get("server_id"),
+                    "server_country": metrics.get("server_country"),
+                    "server_distance_km": metrics.get("server_distance_km"),
+                    "test_duration_s": metrics.get("test_duration_s"),
+                    "last_test_data_mb": metrics.get("last_test_data_mb"),
+                    "bytes_received_mb": metrics.get("bytes_received_mb"),
+                    "bytes_sent_mb": metrics.get("bytes_sent_mb"),
+                    "last_updated": now_utc,
+                    "last_online": now_utc,
+                    "offline_since": None,
+                    "ddns_provider": provider,
+                    "ddns_last_update": current_link_data.get("ddns_last_update"),
+                    "consecutive_failures": 0,
+                }
 
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
@@ -862,7 +612,7 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
                         SPEEDTEST_MAX_RETRIES,
                         exc,
                     )
-                    time.sleep(2.0)
+                    await asyncio.sleep(2.0)
 
         wan_failures = self._wan_consecutive_failures.get(target_link_id, 0) + 1
         self._wan_consecutive_failures[target_link_id] = wan_failures
