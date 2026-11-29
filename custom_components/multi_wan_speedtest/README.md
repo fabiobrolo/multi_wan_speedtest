@@ -7,6 +7,7 @@
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
 [![GitHub Release](https://img.shields.io/github/v/release/fabiobrolo/multi_wan_speedtest?color=blue)](https://github.com/fabiobrolo/multi_wan_speedtest/releases)
 [![Validate](https://github.com/fabiobrolo/multi_wan_speedtest/actions/workflows/validate.yml/badge.svg)](https://github.com/fabiobrolo/multi_wan_speedtest/actions/workflows/validate.yml)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/fabiobrolo)
 
 [🇺🇸 English](README.md) | [🇧🇷 Português](README.pt-BR.md)
 
@@ -36,6 +37,7 @@ A custom **Home Assistant** integration designed to perform individual, accurate
 - [Diagnostics & Reporting Issues](#-diagnostics--reporting-issues)
 - [Example Automations](#example-automations)
 - [Lovelace Dashboard Card Examples](#lovelace-dashboard-card-examples)
+- [Support](#-support)
 
 ---
 
@@ -361,3 +363,11 @@ cards:
       - entity: button.wan_wan2_run_speedtest
         name: Test WAN 2
 ```
+
+---
+
+## ☕ Support
+
+If this integration is useful in your Home Assistant setup, consider supporting its development:
+
+<a href="https://buymeacoffee.com/fabiobrolo" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45"></a>
