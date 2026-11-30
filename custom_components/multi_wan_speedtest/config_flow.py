@@ -35,6 +35,7 @@ from .const import (
     CONF_ID,
     CONF_PORT_END,
     CONF_PORT_START,
+    CONF_SPEEDTEST_BACKEND,
     CONF_TEST_INTERVAL_MINUTES,
     CONF_WAN_COUNT,
     DDNS_PROVIDER_CLOUDFLARE,
@@ -48,6 +49,7 @@ from .const import (
     DEFAULT_CONTRACTED_UPLOAD,
     DEFAULT_PORT_BASE,
     DEFAULT_PORT_RANGE_OFFSET,
+    DEFAULT_SPEEDTEST_BACKEND,
     DEFAULT_TEST_INTERVAL_MINUTES,
     DEFAULT_WAN_COUNT,
     DOMAIN,
@@ -57,6 +59,7 @@ from .const import (
     MIN_PORT,
     MIN_TEST_INTERVAL_MINUTES,
     MIN_WAN_COUNT,
+    SPEEDTEST_BACKENDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -201,6 +204,15 @@ class MultiWanConfigFlow(ConfigFlow, domain=DOMAIN):
             vol.Required(
                 CONF_TEST_INTERVAL_MINUTES, default=DEFAULT_TEST_INTERVAL_MINUTES
             ): int,
+            vol.Required(
+                CONF_SPEEDTEST_BACKEND, default=DEFAULT_SPEEDTEST_BACKEND
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=SPEEDTEST_BACKENDS,
+                    mode=SelectSelectorMode.DROPDOWN,
+                    translation_key="speedtest_backend",
+                )
+            ),
         }
         return self.async_show_form(
             step_id="user",
@@ -248,12 +260,24 @@ class MultiWanConfigFlow(ConfigFlow, domain=DOMAIN):
         def_interval = _safe_int(
             current_cfg, CONF_TEST_INTERVAL_MINUTES, DEFAULT_TEST_INTERVAL_MINUTES
         )
+        def_backend = str(
+            current_cfg.get(CONF_SPEEDTEST_BACKEND, DEFAULT_SPEEDTEST_BACKEND)
+        )
+        if def_backend not in SPEEDTEST_BACKENDS:
+            def_backend = DEFAULT_SPEEDTEST_BACKEND
 
         schema = {
             vol.Required(CONF_WAN_COUNT, default=def_count): vol.In(
                 list(range(MIN_WAN_COUNT, MAX_WAN_COUNT + 1))
             ),
             vol.Required(CONF_TEST_INTERVAL_MINUTES, default=def_interval): int,
+            vol.Required(CONF_SPEEDTEST_BACKEND, default=def_backend): SelectSelector(
+                SelectSelectorConfig(
+                    options=SPEEDTEST_BACKENDS,
+                    mode=SelectSelectorMode.DROPDOWN,
+                    translation_key="speedtest_backend",
+                )
+            ),
         }
         return self.async_show_form(
             step_id="reconfigure",
@@ -663,12 +687,24 @@ class MultiWanOptionsFlowHandler(OptionsFlow):
             CONF_TEST_INTERVAL_MINUTES,
             DEFAULT_TEST_INTERVAL_MINUTES,
         )
+        def_backend = str(
+            current_config.get(CONF_SPEEDTEST_BACKEND, DEFAULT_SPEEDTEST_BACKEND)
+        )
+        if def_backend not in SPEEDTEST_BACKENDS:
+            def_backend = DEFAULT_SPEEDTEST_BACKEND
 
         schema = {
             vol.Optional(CONF_WAN_COUNT, default=def_count): vol.In(
                 list(range(MIN_WAN_COUNT, MAX_WAN_COUNT + 1))
             ),
             vol.Required(CONF_TEST_INTERVAL_MINUTES, default=def_interval): int,
+            vol.Required(CONF_SPEEDTEST_BACKEND, default=def_backend): SelectSelector(
+                SelectSelectorConfig(
+                    options=SPEEDTEST_BACKENDS,
+                    mode=SelectSelectorMode.DROPDOWN,
+                    translation_key="speedtest_backend",
+                )
+            ),
         }
 
         return self.async_show_form(
