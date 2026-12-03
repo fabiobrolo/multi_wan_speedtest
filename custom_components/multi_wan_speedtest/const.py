@@ -6,7 +6,7 @@ from typing import Final
 from homeassistant.const import Platform
 
 DOMAIN: Final = "multi_wan_speedtest"
-INTEGRATION_VERSION: Final = "1.3.3"
+INTEGRATION_VERSION: Final = "1.3.4"
 
 PLATFORMS: Final[list[Platform]] = [
     Platform.SENSOR,

@@ -27,6 +27,17 @@ _LOGGER = logging.getLogger(__name__)
 _ROUTER_ROLE_KEYWORDS = ("gateway", "roteador", "router", "firewall")
 
 
+def get_own_device(
+    dev_reg: dr.DeviceRegistry, entry_id: str
+) -> DeviceEntry | None:
+    """Locate this config entry's Multi WAN Speedtest device without deprecated lookups."""
+    identifier = (DOMAIN, entry_id)
+    for dev in dr.async_entries_for_config_entry(dev_reg, entry_id):
+        if identifier in dev.identifiers:
+            return dev
+    return None
+
+
 def get_gateway_device(
     hass: HomeAssistant | None,
     entry_id: str | None = None,
@@ -49,7 +60,7 @@ def get_gateway_device(
 
         # 2. Existing via_device_id already linked to our integration device
         if entry_id:
-            own_dev = dev_reg.async_get_device(identifiers={(DOMAIN, entry_id)})
+            own_dev = get_own_device(dev_reg, entry_id)
             if own_dev and own_dev.via_device_id:
                 linked_dev = dev_reg.async_get(own_dev.via_device_id)
                 if linked_dev and not any(
@@ -124,7 +135,17 @@ def build_speedtest_device_info(
     )
     hw_version = gw_dev.hw_version if gw_dev and gw_dev.hw_version else None
 
-    info = DeviceInfo(
+    if gw_dev:
+        return DeviceInfo(
+            identifiers={(DOMAIN, entry_id)},
+            name="Multi WAN Speedtest",
+            manufacturer=manufacturer,
+            model=model,
+            sw_version=sw_version,
+            hw_version=hw_version,
+            via_device_id=gw_dev.id,
+        )
+    return DeviceInfo(
         identifiers={(DOMAIN, entry_id)},
         name="Multi WAN Speedtest",
         manufacturer=manufacturer,
@@ -132,9 +153,6 @@ def build_speedtest_device_info(
         sw_version=sw_version,
         hw_version=hw_version,
     )
-    if gw_dev:
-        info["via_device_id"] = gw_dev.id
-    return info
 
 
 class MultiWanBaseEntity(CoordinatorEntity[MultiWanCoordinator]):

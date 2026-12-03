@@ -33,7 +33,7 @@ from .const import (
     MIN_PORT,
 )
 from .coordinator import async_run_worker
-from .entity import get_gateway_device
+from .entity import get_gateway_device, get_own_device
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -363,7 +363,7 @@ async def async_get_config_entry_diagnostics(
         configured_device_id=str(configured_gw) if configured_gw else None,
     )
     dev_reg = dr.async_get(hass)
-    own_dev = dev_reg.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+    own_dev = get_own_device(dev_reg, entry.entry_id)
 
     wan_telemetry: dict[str, dict[str, Any]] = {}
     for link in coordinator.links:
