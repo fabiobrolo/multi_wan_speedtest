@@ -27,8 +27,10 @@ from .const import (
     CONF_NOIP_HOSTNAME,
     CONF_PORT_END,
     CONF_PORT_START,
+    CONF_SPEEDTEST_BACKEND,
     CONF_TEST_INTERVAL_MINUTES,
     DDNS_PROVIDER_NONE,
+    DEFAULT_SPEEDTEST_BACKEND,
     DEFAULT_TEST_INTERVAL_MINUTES,
     DOMAIN,
     MAX_CONSECUTIVE_FAILURES,
@@ -519,10 +521,14 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
         p_start = int(link.get(CONF_PORT_START, 0) or 0)
         p_end = int(link.get(CONF_PORT_END, 0) or 0)
         provider = str(link.get(CONF_DDNS_PROVIDER, DDNS_PROVIDER_NONE))
+        backend = str(
+            self.config.get(CONF_SPEEDTEST_BACKEND, DEFAULT_SPEEDTEST_BACKEND)
+        )
 
         _LOGGER.info(
-            "Starting Speedtest for %s (Source ports %s-%s)",
+            "Starting Speedtest for %s (Backend: %s, Source ports %s-%s)",
             l_name,
+            backend,
             p_start,
             p_end,
         )
@@ -540,6 +546,7 @@ class MultiWanCoordinator(DataUpdateCoordinator[MultiWanRuntimeState]):
                         str(p_start),
                         str(p_end),
                         str(SPEEDTEST_TIMEOUT_SECONDS),
+                        backend,
                     ],
                     timeout=_SPEEDTEST_PROCESS_TIMEOUT_S,
                     active_processes=self._active_processes,
