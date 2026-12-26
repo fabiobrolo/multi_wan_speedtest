@@ -4,7 +4,7 @@
   <img src="https://raw.githubusercontent.com/fabiobrolo/multi_wan_speedtest/main/custom_components/multi_wan_speedtest/brand/logo.png" alt="Multi WAN Speedtest & DDNS" width="320"/>
 </p>
 
-[![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
+[![HACS](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/default)
 [![GitHub Release](https://img.shields.io/github/v/release/fabiobrolo/multi_wan_speedtest?color=blue)](https://github.com/fabiobrolo/multi_wan_speedtest/releases)
 [![Validate](https://github.com/fabiobrolo/multi_wan_speedtest/actions/workflows/validate.yml/badge.svg)](https://github.com/fabiobrolo/multi_wan_speedtest/actions/workflows/validate.yml)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/fabiobrolo)
@@ -18,7 +18,6 @@ Integração personalizada para o **Home Assistant** desenvolvida para executar 
 ---
 
 ## Índice
-- [Matriz de Compatibilidade de Hardware Homologado](#-matriz-de-compatibilidade-de-hardware-homologado)
 - [Como Funciona](#como-funciona)
 - [Principais Funcionalidades](#principais-funcionalidades)
 - [DDNS Dinâmico Multiprovedor (Opcional)](#ddns-dinâmico-multiprovedor-opcional)
@@ -41,16 +40,6 @@ Integração personalizada para o **Home Assistant** desenvolvida para executar 
 
 ---
 
-## 📊 Matriz de Compatibilidade de Hardware Homologado
-
-A tabela abaixo lista o modelo de hardware verificado e homologado no Home Assistant, com seu respectivo status operacional:
-
-| Modelo do Gateway / Firmware | Roteamento PBR por Porta de Origem | Speedtest por WAN (1–5 Links) | Eficiência de Banda Contratada | Detecção de IP Público por WAN | Sincronização DDNS Multiprovedor | Sensor Binário de Conectividade | Vínculo Automático de Dispositivo (`via_device_id`) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **TP-Link ER605 v1.0**<br>`1.3.2 Build 20251030 Rel.16640` | ✅ Suportado | ✅ Suportado | ✅ Suportado | ✅ Suportado | ✅ Suportado | ✅ Suportado | ✅ Suportado |
-
----
-
 ## Como Funciona
 
 Testes de velocidade convencionais utilizam a rota padrão do sistema operacional. Em um ambiente com mais de um link de internet (multi-WAN), o roteador balanceia ou alterna as conexões automaticamente, impedindo que o Home Assistant escolha especificamente qual link físico testar.
@@ -58,7 +47,7 @@ Testes de velocidade convencionais utilizam a rota padrão do sistema operaciona
 **O Multi WAN Speedtest soluciona isso por meio do Roteamento por Porta de Origem:**
 1. Ao rodar o teste para uma interface WAN, a integração vincula as conexões de saída a uma **faixa de portas de origem** exclusiva daquela WAN (ex.: `51000-51099` para WAN 1, `51100-51199` para WAN 2).
 2. O roteador avalia a **porta de origem** do pacote através de uma regra de **Roteamento Baseado em Políticas (PBR)** e direciona o tráfego para o gateway da WAN física correspondente.
-3. O isolamento de sockets por thread (`threading.get_ident()`) assegura que **apenas** os testes de velocidade utilizam essas portas, mantendo todo o tráfego regular do Home Assistant (nuvem, integrações, streaming) inalterado.
+3. Cada teste de velocidade e sondagem PBR executa em um **processo Python filho isolado** (`speedtest_worker.py`) com um **alocador rotativo de portas de origem thread-safe**, sem alterar bibliotecas padrão no Home Assistant, evitando colisões de portas NAT/conntrack (`TIME_WAIT`) e mantendo todo o tráfego regular do Home Assistant (nuvem, integrações, streaming) intocado.
 
 ```
 +-------------------------------------------------------------+
@@ -82,6 +71,7 @@ Testes de velocidade convencionais utilizam a rota padrão do sistema operaciona
 ## Principais Funcionalidades
 
 - **Suporte Multi-WAN**: Monitore e teste de 1 a 5 links simultaneamente.
+- **Backend de Speedtest Selecionável**: Escolha entre **Speedtest.net (Ookla)** *(padrão)* e **LibreSpeed (Open-Source HTTPS)** — alternativa sem dependências externas que seleciona automaticamente o servidor público de menor latência.
 - **Inicialização Instantânea**: Restaura os valores anteriores imediatamente a partir do armazenamento local ao reiniciar o Home Assistant, sem atrasar o boot.
 - **Execução Resiliente e Não-Bloqueante**: Tolera falhas transitórias de rede sem derrubar entidades para `unavailable` e executa acionamentos de botões e serviços em segundo plano com debounce, lock por WAN e compatibilidade com scripts em `mode: restart`.
 - **Dispositivo Unificado**: Todas as entidades pertencem ao dispositivo central `Multi WAN Speedtest`, vinculado automaticamente ao seu roteador gateway via `via_device_id`.
@@ -160,14 +150,11 @@ Crie objetos de serviço ou faixas de portas sem sobreposição:
 ## 📦 Instalação
 
 ### Via HACS (Recomendado)
-[![Abra sua instância do Home Assistant e adicione o repositório no HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fabiobrolo&repository=multi_wan_speedtest&category=integration)
+[![Abra sua instância do Home Assistant e abra o repositório no HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fabiobrolo&repository=multi_wan_speedtest&category=integration)
 
 1. Certifique-se de que o [HACS](https://hacs.xyz/) está instalado no seu Home Assistant.
-2. Abra o **HACS** -> clique nos três pontos no canto superior direito -> selecione **Repositórios personalizados**.
-3. Insira a URL do repositório: `https://github.com/fabiobrolo/multi_wan_speedtest`
-4. Selecione a categoria: **Integração**.
-5. Clique em **Adicionar**, localize **Multi WAN Speedtest & DDNS** e clique em **Baixar**.
-6. Reinicie o Home Assistant.
+2. Abra o **HACS**, pesquise por **Multi WAN Speedtest & DDNS** e clique em **Baixar** (ou use o botão do My Home Assistant acima).
+3. Reinicie o Home Assistant.
 
 ### Instalação Manual
 1. Copie a pasta `custom_components/multi_wan_speedtest` para o diretório `/config/custom_components/` do Home Assistant.
@@ -183,6 +170,7 @@ Crie objetos de serviço ou faixas de portas sem sobreposição:
 3. **Passo 1: Configurações Globais**:
    - **Número de interfaces WAN**: Quantidade de links WAN monitorados (`1` a `5`).
    - **Intervalo de Teste (minutos)**: Intervalo entre testes automáticos (`5` a `1440` minutos, padrão: `30`).
+   - **Backend de Speedtest**: Selecione entre **Speedtest.net (Ookla)** *(padrão)* ou **LibreSpeed (Open-Source HTTPS)**.
 4. **Passo 2: Configuração por WAN** (repete para cada WAN):
    - **Identificador Interno**: ID único (ex.: `wan1`, `wan2`).
    - **Nome de Exibição**: Nome amigável do link.
@@ -191,7 +179,7 @@ Crie objetos de serviço ou faixas de portas sem sobreposição:
    - **Provedor DDNS** *(Opcional)*: Selecione `none`, `duckdns`, `cloudflare`, `noip`, `dynu` ou `custom`.
 
 ### Edição de Opções e Reconfiguração
-Clique em **Configurar** (ou **Reconfigurar** no menu de três pontos) a qualquer momento para ajustar a quantidade de WANs, intervalos, faixas de portas, velocidades contratadas ou credenciais de DDNS.
+Clique em **Configurar** (ou **Reconfigurar** no menu de três pontos) a qualquer momento para ajustar a quantidade de WANs, intervalos, backend de speedtest (**Speedtest.net (Ookla)** ou **LibreSpeed**), faixas de portas, velocidades contratadas ou credenciais de DDNS.
 
 ---
 
@@ -212,7 +200,7 @@ Clique em **Configurar** (ou **Reconfigurar** no menu de três pontos) a qualque
 | Sensor (`translation_key`) | Categoria / Classe | Status Padrão | Descrição |
 | :--- | :--- | :--- | :--- |
 | `external_ip` | Diagnóstico | Desativado | Endereço IPv4 público detectado (atributos: `previous_ip`, `last_ip_change`) |
-| `isp` | Diagnóstico | Desativado | Nome da operadora do link |
+| `isp` | Diagnóstico | Desativado | Nome da operadora detectado para o link WAN (com fallback HTTPS automático caso o servidor de teste omita o provedor) |
 | `server` | Diagnóstico | Desativado | Nome e local do servidor de teste (atributos: `server_sponsor`, `server_id`, `server_country`, `server_distance_km`) |
 | `ddns_provider` | Diagnóstico | Desativado | Nome do provedor DDNS configurado |
 | `ddns_last_update` | `timestamp` / Diagnóstico | Desativado | Data e hora da última sincronização bem-sucedida de IP |

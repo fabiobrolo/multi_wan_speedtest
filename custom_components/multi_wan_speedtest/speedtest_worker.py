@@ -16,6 +16,7 @@ import errno
 import http.client
 import json
 import random
+import re
 import socket
 import ssl
 import sys
@@ -448,6 +449,22 @@ def _measure_tcp_latency(
     }
 
 
+_UNKNOWN_ISP_VALUES = {"", "unknown", "unknown isp", "n/a", "none", "null"}
+
+
+def _clean_isp_name(raw: Any) -> str | None:
+    """Normalize an ISP string, rejecting placeholder values and stripping ASN prefixes."""
+    if not raw:
+        return None
+    text = str(raw).strip()
+    if text.lower() in _UNKNOWN_ISP_VALUES:
+        return None
+    cleaned = re.sub(r"^AS\d+\s+", "", text, flags=re.IGNORECASE).strip()
+    if cleaned.lower() in _UNKNOWN_ISP_VALUES:
+        return None
+    return cleaned
+
+
 def _fetch_librespeed_client_info(
     host: str,
     port: int,
@@ -475,21 +492,21 @@ def _fetch_librespeed_client_info(
                     raw_str = str(parsed.get("processedString") or "")
                     if " - " in raw_str:
                         ip_part, isp_part = raw_str.split(" - ", 1)
-                        info["external_ip"] = ip_part.strip()
-                        info["isp"] = isp_part.strip()
+                        info["external_ip"] = ip_part.strip() or None
+                        info["isp"] = _clean_isp_name(isp_part)
                     raw_isp = parsed.get("rawIspInfo")
                     if isinstance(raw_isp, dict):
                         if not info["external_ip"] and raw_isp.get("ip"):
-                            info["external_ip"] = str(raw_isp["ip"])
-                        if not info["isp"] and raw_isp.get("org"):
-                            info["isp"] = str(raw_isp["org"])
+                            info["external_ip"] = str(raw_isp["ip"]).strip()
+                        if not info["isp"]:
+                            info["isp"] = _clean_isp_name(raw_isp.get("org"))
                         if raw_isp.get("country"):
                             info["country"] = str(raw_isp["country"])
                 except json.JSONDecodeError:
                     if " - " in body:
                         ip_part, isp_part = body.split(" - ", 1)
-                        info["external_ip"] = ip_part.strip()
-                        info["isp"] = isp_part.strip()
+                        info["external_ip"] = ip_part.strip() or None
+                        info["isp"] = _clean_isp_name(isp_part)
                     else:
                         info["external_ip"] = body.split()[0]
         finally:
@@ -505,9 +522,9 @@ def _fetch_librespeed_client_info(
             with urllib.request.urlopen(req, timeout=3.0) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="ignore"))
                 if not info["external_ip"] and data.get("ip"):
-                    info["external_ip"] = str(data["ip"])
-                if not info["isp"] and data.get("org"):
-                    info["isp"] = str(data["org"])
+                    info["external_ip"] = str(data["ip"]).strip()
+                if not info["isp"]:
+                    info["isp"] = _clean_isp_name(data.get("org"))
                 if not info["country"] and data.get("country"):
                     info["country"] = str(data["country"])
         except Exception:  # noqa: BLE001
@@ -694,6 +711,14 @@ def _run_speedtest_librespeed(timeout: float) -> dict[str, Any]:
     ping_ms = latency_quality["ping_avg_ms"] or 0.0
 
     server_name = str(server.get("name") or host)
+    server_country: str | None = None
+    if "," in server_name:
+        parsed_country = re.sub(
+            r"\s*\([^)]*\)", "", server_name.rsplit(",", 1)[-1]
+        ).strip()
+        if parsed_country:
+            server_country = parsed_country
+
     return {
         "down_mbps": down_mbps,
         "up_mbps": up_mbps,
@@ -707,7 +732,7 @@ def _run_speedtest_librespeed(timeout: float) -> dict[str, Any]:
         "server": server_name,
         "server_sponsor": str(server.get("sponsorName") or "LibreSpeed"),
         "server_id": str(server.get("id")) if server.get("id") is not None else None,
-        "server_country": client_info["country"],
+        "server_country": server_country,
         "server_distance_km": None,
         "test_duration_s": test_duration_s,
         "last_test_data_mb": round((bytes_recv + bytes_sent) / (1024 * 1024), 2),
