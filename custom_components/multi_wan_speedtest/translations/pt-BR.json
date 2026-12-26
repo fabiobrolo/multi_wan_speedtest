@@ -6,7 +6,8 @@
         "description": "Defina o número de interfaces WAN e o intervalo entre os testes automáticos.",
         "data": {
           "wan_count": "Número de interfaces WAN (1-5)",
-          "test_interval_minutes": "Intervalo de Teste (minutos)"
+          "test_interval_minutes": "Intervalo de Teste (minutos)",
+          "speedtest_backend": "Motor de Speedtest"
         }
       },
       "reconfigure": {
@@ -14,7 +15,8 @@
         "description": "Atualize o número de interfaces WAN e o intervalo entre os testes automáticos.",
         "data": {
           "wan_count": "Número de interfaces WAN (1-5)",
-          "test_interval_minutes": "Intervalo de Teste (minutos)"
+          "test_interval_minutes": "Intervalo de Teste (minutos)",
+          "speedtest_backend": "Motor de Speedtest"
         }
       },
       "reauth_confirm": {
@@ -114,7 +116,8 @@
         "description": "Ajuste a quantidade de interfaces WAN e o tempo de intervalo entre os testes automáticos.",
         "data": {
           "wan_count": "Número de interfaces WAN (1-5)",
-          "test_interval_minutes": "Intervalo de Teste (minutos)"
+          "test_interval_minutes": "Intervalo de Teste (minutos)",
+          "speedtest_backend": "Motor de Speedtest"
         }
       },
       "wan_options": {
@@ -201,6 +204,12 @@
         "noip": "No-IP",
         "dynu": "Dynu",
         "custom": "URL Personalizada (Webhook)"
+      }
+    },
+    "speedtest_backend": {
+      "options": {
+        "ookla": "Speedtest.net (Ookla speedtest-cli)",
+        "librespeed": "LibreSpeed (HTTPS Open-Source)"
       }
     }
   },

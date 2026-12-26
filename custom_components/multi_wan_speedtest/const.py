@@ -17,9 +17,19 @@ PLATFORMS: Final[list[Platform]] = [
 # Configuration Keys
 CONF_WAN_COUNT: Final = "wan_count"
 CONF_TEST_INTERVAL_MINUTES: Final = "test_interval_minutes"
+CONF_SPEEDTEST_BACKEND: Final = "speedtest_backend"
 CONF_GATEWAY_DEVICE_ID: Final = "gateway_device_id"
 CONF_NOIP_USERNAME: Final = "noip_username"
 CONF_NOIP_PASSWORD: Final = "noip_password"
+
+# Speedtest Backends
+SPEEDTEST_BACKEND_OOKLA: Final = "ookla"
+SPEEDTEST_BACKEND_LIBRESPEED: Final = "librespeed"
+SPEEDTEST_BACKENDS: Final[list[str]] = [
+    SPEEDTEST_BACKEND_OOKLA,
+    SPEEDTEST_BACKEND_LIBRESPEED,
+]
+DEFAULT_SPEEDTEST_BACKEND: Final = SPEEDTEST_BACKEND_OOKLA
 
 CONF_ID: Final = "id"
 CONF_FRIENDLY_NAME: Final = "friendly_name"
