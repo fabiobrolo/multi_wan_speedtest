@@ -215,6 +215,15 @@ def _measure_latency_quality(
     conn: http.client.HTTPConnection | None = None
     try:
         conn = _new_conn()
+        # Warmup request to complete TCP/TLS handshake outside timed samples
+        try:
+            conn.request("GET", f"{base_path}/latency.txt?x=warmup", headers=headers)
+            resp = conn.getresponse()
+            resp.read(64)
+        except Exception:  # noqa: BLE001
+            conn.close()
+            conn = _new_conn()
+
         for i in range(samples):
             path = f"{base_path}/latency.txt?x={int(time.time() * 1000)}_{i}"
             try:
@@ -491,7 +500,7 @@ def _fetch_librespeed_client_info(
     if not info["external_ip"] or not info["isp"]:
         try:
             req = urllib.request.Request(
-                "http://ipinfo.io/json", headers={"User-Agent": _LATENCY_USER_AGENT}
+                "https://ipinfo.io/json", headers={"User-Agent": _LATENCY_USER_AGENT}
             )
             with urllib.request.urlopen(req, timeout=3.0) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="ignore"))
